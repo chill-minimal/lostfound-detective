@@ -11,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.agents.detective import DetectiveAgent
 from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
@@ -29,6 +31,7 @@ from app.models import (
     ReportStatus,
 )
 from app.services.images import ImageStore
+from app.services.llm import Image
 from app.services.repository import Repository
 
 PICKUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I confusion
@@ -48,6 +51,10 @@ class ForbiddenError(WorkflowError):
 
 class ConflictError(WorkflowError):
     status_code = 409
+
+
+def _elapsed_ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 def hash_token(token: str) -> str:
@@ -101,6 +108,7 @@ class Coordinator:
         matcher: MatcherAgent,
         verifier: VerifierAgent,
         notifier: NotifierAgent,
+        detective: DetectiveAgent,
     ) -> None:
         self.repo = repo
         self.images = images
@@ -108,6 +116,7 @@ class Coordinator:
         self.matcher = matcher
         self.verifier = verifier
         self.notifier = notifier
+        self.detective = detective
 
     # ----------------------------------------------------------------- reports
     def submit_report(
@@ -122,15 +131,22 @@ class Coordinator:
             AgentEvent(agent=self.name, action="Received report", detail=f"New {new.kind.value} item at {new.zone}.")
         ]
 
+        # 1. Intake: understand the item.
+        started = time.perf_counter()
+        embedding: list[float] | None = None
         if attributes is None:
-            attributes, note = self.intake.analyse(new.kind, new.description, image, mime_type)
+            outcome = self.intake.analyse(new.kind, new.description, image, mime_type)
+            attributes, embedding, note = outcome.attributes, outcome.embedding, outcome.note
         else:
             note = "Attributes supplied by the data import."
+            embedding = self.intake.embed(attributes, new.description)
+        semantic = " Built a semantic fingerprint for meaning-based matching." if embedding else ""
         trace.append(
             AgentEvent(
                 agent=self.intake.name,
                 action=f"Identified: {attributes.title}",
-                detail=f"{note} Category: {attributes.category.value.replace('_', ' ')}.",
+                detail=f"{note} Category: {attributes.category.value.replace('_', ' ')}.{semantic}",
+                duration_ms=_elapsed_ms(started),
             )
         )
 
@@ -145,10 +161,13 @@ class Coordinator:
             private_details=new.private_details,
             attributes=attributes,
             image_id=image_id,
+            embedding=embedding or [],
             token_hash=hash_token(token),
             trace=trace,
         )
 
+        # 2. Matcher: score every open counterpart report.
+        started = time.perf_counter()
         pool = self.repo.active_reports(new.kind.opposite)
         matches = self.matcher.find_matches(report, pool)
         report.trace.append(
@@ -160,10 +179,36 @@ class Coordinator:
                     if matches
                     else "No strong candidates yet. I'll keep watching new reports."
                 ),
+                duration_ms=_elapsed_ms(started),
             )
         )
+
+        # 3. Detective: side-by-side second opinion on the best candidates.
+        if matches and self.detective.enabled:
+            started = time.perf_counter()
+            by_id = {r.id: r for r in pool} | {report.id: report}
+            own_image = (image, mime_type) if image and mime_type else None
+            before = len(matches)
+            matches = self.detective.review(
+                matches, by_id, lambda r: own_image if r.id == report.id else self._image_of(r)
+            )
+            examined = sum(1 for m in matches if m.detective)
+            vetoed = before - len(matches)
+            report.trace.append(
+                AgentEvent(
+                    agent=self.detective.name,
+                    action=f"Examined {examined} candidate(s) side by side",
+                    detail=(
+                        (f"Ruled out {vetoed} look-alike(s). " if vetoed else "")
+                        + (f"Top verdict: {matches[0].detective.rationale}" if matches and matches[0].detective else "")
+                    ).strip()
+                    or "No candidates survived close inspection.",
+                    duration_ms=_elapsed_ms(started),
+                )
+            )
         self.repo.save_report(report)
 
+        # 4. Notifier: tell both sides.
         for match in matches:
             self.repo.save_match(match)
             self.notifier.announce_match(match)
@@ -316,6 +361,9 @@ class Coordinator:
         if lost is None or found is None:
             raise NotFoundError("A report in this match no longer exists.")
         return match, lost, found
+
+    def _image_of(self, report: Report) -> Image | None:
+        return self.images.get(report.image_id) if report.image_id else None
 
     def _log(self, report_id: str, event: AgentEvent) -> None:
         report = self.repo.get_report(report_id)

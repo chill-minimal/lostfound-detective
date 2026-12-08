@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from app.agents.coordinator import Coordinator, NewReport
-from app.models import Category, ItemAttributes, ReportKind, utc_now
+from app.models import Category, ItemAttributes, Report, ReportKind, utc_now
 
 _FOUND_ITEMS: tuple[tuple[NewReport, ItemAttributes, float], ...] = (
     (
@@ -140,3 +141,23 @@ def seed_demo(coordinator: Coordinator) -> int:
         report.occurred_at = utc_now() - timedelta(hours=hours_ago)
         coordinator.submit_report(report, attributes=attributes)
     return len(_FOUND_ITEMS)
+
+
+def backfill_embeddings(coordinator: Coordinator, limit: int = 60) -> int:
+    """Give older open reports a semantic embedding (runs once per instance start)."""
+    if not coordinator.intake.uses_ai:
+        return 0
+    missing = [
+        report for kind in ReportKind for report in coordinator.repo.active_reports(kind) if not report.embedding
+    ][:limit]
+
+    def fill(report: Report) -> bool:
+        embedding = coordinator.intake.embed(report.attributes, report.description)
+        if not embedding:
+            return False
+        report.embedding = embedding
+        coordinator.repo.save_report(report)
+        return True
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return sum(pool.map(fill, missing))

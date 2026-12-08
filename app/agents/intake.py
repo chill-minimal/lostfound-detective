@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Final
 
 from pydantic import BaseModel, Field
@@ -40,17 +41,32 @@ class IntakeResult(BaseModel):
     color: str = Field(description="Dominant colour, lower case, or empty")
     brand: str = Field(description="Brand if visible or stated, else empty")
     features: list[str] = Field(description="Up to 6 distinguishing visible features")
-    keywords: list[str] = Field(description="Up to 12 lower-case search keywords")
+    keywords: list[str] = Field(description="Up to 12 lower-case English search keywords, including synonyms")
+    language: str = Field(description="Language the description was written in, e.g. English, Telugu, Hindi")
 
 
 PROMPT: Final[str] = """You are the Intake agent of a campus Lost & Found service.
 A user has reported a {kind} item. Using the photo (if any) and the description,
 extract structured attributes that will help match it with the counterpart report.
-Only state what is visible or written. Do not invent serial numbers or names.
+The description may be written in any language (English, Telugu, Hindi, Tamil...);
+always answer in English. Only state what is visible or written. Do not invent serial numbers.
 Never copy personal data (phone numbers, ID numbers, names) into the output.
 
 Description: \"\"\"{description}\"\"\"
 """
+
+
+@dataclass(frozen=True, slots=True)
+class IntakeOutcome:
+    attributes: ItemAttributes
+    embedding: list[float] | None
+    note: str
+
+
+def semantic_text(attributes: ItemAttributes, description: str) -> str:
+    """Text that represents an item for embedding: English attributes plus the original words."""
+    parts = [attributes.title, attributes.color, attributes.brand, ", ".join(attributes.features), description]
+    return ". ".join(p for p in parts if p)
 
 
 class IntakeAgent:
@@ -69,32 +85,36 @@ class IntakeAgent:
         description: str,
         image: bytes | None = None,
         mime_type: str | None = None,
-    ) -> tuple[ItemAttributes, str]:
-        """Return attributes and a short note on how they were produced."""
+    ) -> IntakeOutcome:
+        """Extract attributes (and a semantic embedding) from a report."""
         heuristic = self._heuristic(description)
         if self._llm is None:
-            return heuristic, "Extracted attributes with on-device rules."
+            return IntakeOutcome(heuristic, None, "Extracted attributes with on-device rules.")
 
-        result = self._llm.generate(
-            PROMPT.format(kind=kind.value, description=description),
-            IntakeResult,
-            image=image,
-            mime_type=mime_type,
-        )
+        images = [(image, mime_type)] if image and mime_type else []
+        result = self._llm.generate(PROMPT.format(kind=kind.value, description=description), IntakeResult, images)
         if result is None:
-            return heuristic, "Gemini unavailable, used rule-based extraction."
+            attributes, note = heuristic, "Gemini unavailable, used rule-based extraction."
+        else:
+            merged_keywords = list(dict.fromkeys([k.lower() for k in result.keywords] + heuristic.keywords))[:16]
+            attributes = ItemAttributes(
+                category=result.category,
+                title=clean(result.title, 80) or heuristic.title,
+                color=clean(result.color.lower(), 40) or heuristic.color,
+                brand=clean(result.brand.lower(), 40) or heuristic.brand,
+                features=[clean(f, 60) for f in result.features if f.strip()][:8],
+                keywords=merged_keywords,
+            )
+            source = "photo and description" if images else "description"
+            language = clean(result.language, 30)
+            translated = f" Translated from {language}." if language and language.lower() != "english" else ""
+            note = f"Gemini analysed the {source}.{translated}"
 
-        merged_keywords = list(dict.fromkeys([k.lower() for k in result.keywords] + heuristic.keywords))[:16]
-        attributes = ItemAttributes(
-            category=result.category,
-            title=clean(result.title, 80) or heuristic.title,
-            color=clean(result.color.lower(), 40) or heuristic.color,
-            brand=clean(result.brand.lower(), 40) or heuristic.brand,
-            features=[clean(f, 60) for f in result.features if f.strip()][:8],
-            keywords=merged_keywords,
-        )
-        source = "photo and description" if image else "description"
-        return attributes, f"Gemini analysed the {source}."
+        return IntakeOutcome(attributes, self.embed(attributes, description), note)
+
+    def embed(self, attributes: ItemAttributes, description: str) -> list[float] | None:
+        """Semantic fingerprint used by the Matcher (None without Gemini)."""
+        return self._llm.embed(semantic_text(attributes, description)) if self._llm else None
 
     @staticmethod
     def _heuristic(description: str) -> ItemAttributes:

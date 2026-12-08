@@ -19,13 +19,15 @@ def found_report(secret="Yellow smiley sticker on the brick and a red velcro tie
 
 
 def test_intake_rules_extract_category_colour_and_brand():
-    attrs, note = IntakeAgent(None).analyse(ReportKind.LOST, "Lost my blue Milton steel water bottle")
+    outcome = IntakeAgent(None).analyse(ReportKind.LOST, "Lost my blue Milton steel water bottle")
+    attrs, note = outcome.attributes, outcome.note
+    assert outcome.embedding is None
     assert attrs.category is Category.BOTTLE
     assert (attrs.color, attrs.brand) == ("blue", "milton")
     assert "rules" in note
 
 
-def test_intake_uses_gemini_output_and_keeps_rule_keywords():
+def test_intake_uses_gemini_output_translates_and_embeds():
     llm = FakeLLM(
         {
             "IntakeResult": IntakeResult(
@@ -35,17 +37,23 @@ def test_intake_uses_gemini_output_and_keeps_rule_keywords():
                 brand="HP",
                 features=["braided cable"],
                 keywords=["adapter"],
+                language="Telugu",
             )
-        }
+        },
+        embeddings={"charger": [1.0, 0.0]},
     )
-    attrs, note = IntakeAgent(llm).analyse(ReportKind.FOUND, "black hp charger", image=b"x", mime_type="image/png")
+    outcome = IntakeAgent(llm).analyse(ReportKind.FOUND, "black hp charger", image=b"x", mime_type="image/png")
+    attrs = outcome.attributes
     assert attrs.title == "HP charger" and attrs.brand == "hp" and attrs.color == "black"
     assert "adapter" in attrs.keywords and "charger" in attrs.keywords
-    assert "photo" in note
+    assert outcome.embedding == [1.0, 0.0]
+    assert llm.image_counts == [1]
+    assert "photo" in outcome.note and "Translated from Telugu" in outcome.note
 
 
 def test_intake_falls_back_when_gemini_fails():
-    attrs, note = IntakeAgent(FakeLLM()).analyse(ReportKind.LOST, "lost my wallet")
+    outcome = IntakeAgent(FakeLLM()).analyse(ReportKind.LOST, "lost my wallet")
+    attrs, note = outcome.attributes, outcome.note
     assert attrs.category is Category.WALLET
     assert "unavailable" in note
 

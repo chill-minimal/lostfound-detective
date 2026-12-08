@@ -26,12 +26,31 @@ TIME_DECAY_HOURS: Final[float] = 72.0
 DISTANCE_DECAY_METRES: Final[float] = 250.0
 MAX_CANDIDATES: Final[int] = 5
 MAX_SCORE: Final[float] = 0.99  # never claim certainty: verification decides
+# gemini-embedding-001 cosine similarity: unrelated items sit near 0.79, the same item near 0.9.
+SEMANTIC_FLOOR: Final[float] = 0.80
+SEMANTIC_SPAN: Final[float] = 0.12
+SEMANTIC_SHARE: Final[float] = 0.6  # weight of meaning vs exact keywords in the text signal
 
 
 def _same_or_unknown(a: str, b: str) -> float:
     if not a or not b:
         return 0.5
     return 1.0 if a.lower() == b.lower() else 0.0
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm = math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
+    return dot / norm if norm else 0.0
+
+
+def semantic_score(a: list[float], b: list[float]) -> float | None:
+    """Map embedding similarity to 0..1, or None when either side has no embedding."""
+    if not a or not b:
+        return None
+    return max(0.0, min(1.0, (cosine(a, b) - SEMANTIC_FLOOR) / SEMANTIC_SPAN))
 
 
 def _words(report: Report) -> set[str]:
@@ -66,7 +85,9 @@ class MatcherAgent:
         colour = _same_or_unknown(lost.attributes.color, found.attributes.color)
         brand = _same_or_unknown(lost.attributes.brand, found.attributes.brand)
         attributes = (colour + brand) / 2
-        text = overlap(_words(lost), _words(found))
+        keyword = overlap(_words(lost), _words(found))
+        semantic = semantic_score(lost.embedding, found.embedding)
+        text = keyword if semantic is None else (1 - SEMANTIC_SHARE) * keyword + SEMANTIC_SHARE * semantic
 
         reasons: list[str] = []
         if category == 1.0:
@@ -75,8 +96,10 @@ class MatcherAgent:
             reasons.append(f"Same colour ({lost.attributes.color})")
         if brand == 1.0:
             reasons.append(f"Same brand ({lost.attributes.brand})")
-        if text >= 0.3:
-            reasons.append(f"{round(text * 100)}% of descriptive keywords overlap")
+        if keyword >= 0.3:
+            reasons.append(f"{round(keyword * 100)}% of descriptive keywords overlap")
+        if semantic is not None and semantic >= 0.5:
+            reasons.append(f"Descriptions mean the same thing ({round(semantic * 100)}% semantic match)")
         if metres < 1:
             reasons.append(f"Both reported at {lost.zone}")
         elif metres <= 300:
@@ -91,6 +114,7 @@ class MatcherAgent:
                 text=round(text, 3),
                 time=round(time_score, 3),
                 location=round(location, 3),
+                semantic=None if semantic is None else round(semantic, 3),
             ),
             reasons,
         )

@@ -13,8 +13,9 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 flowchart LR
     U[Student reports<br/>lost / found item] --> C{{Coordinator agent}}
     C --> I[Intake agent<br/>Gemini reads photo + text]
-    I --> M[Matcher agent<br/>scores category, attributes,<br/>keywords, time, distance]
-    M --> N[Notifier agent<br/>alerts owner and finder]
+    I --> M[Matcher agent<br/>category, attributes, keywords,<br/>semantic embeddings, time, distance]
+    M --> X[Detective agent<br/>Gemini compares both reports<br/>and both photos side by side]
+    X --> N[Notifier agent<br/>alerts owner and finder]
     N --> V[Verifier agent<br/>Gemini asks and grades<br/>ownership questions]
     V --> H[Coordinator issues<br/>one-time pickup code]
     H --> D[Finder confirms handover<br/>case closed]
@@ -22,8 +23,9 @@ flowchart LR
 
 | Agent | Responsibility | How |
 |---|---|---|
-| **Intake** | Turns a photo and free text into structured attributes (category, colour, brand, features, keywords) | Gemini on Vertex AI with a typed JSON response schema; rule-based fallback if the model is unavailable |
-| **Matcher** | Finds and ranks counterpart reports, and explains *why* they match | Weighted, deterministic score: category 30%, attributes 20%, keywords 25%, time 15%, campus distance 10%. Impossible pairs are rejected early (different categories, or found before lost) |
+| **Intake** | Turns a photo and free text **in any language** (English, Telugu, Hindi, Tamil…) into English attributes (category, colour, brand, features, keywords), plus a **semantic embedding** | Gemini on Vertex AI with a typed JSON response schema, and `gemini-embedding-001` (256 dimensions). Falls back to rules if the model is unavailable |
+| **Matcher** | Finds and ranks counterpart reports, and explains *why* they match with a per-signal breakdown | Weighted, deterministic score: category 30%, colour & brand 20%, description 25% (40% keyword overlap + 60% embedding similarity, so "నల్ల HP ఛార్జర్" matches "black HP charger"), time 15%, campus distance 10%. Impossible pairs are rejected early |
+| **Detective** | A second opinion on the top 3 candidates: is this the **same physical item**? | Gemini receives both public reports **and both photos**, and returns a verdict (same / possibly / different), a confidence and a two-sentence rationale. Reviews run in parallel. The verdict re-ranks candidates (65% matcher, 35% detective), and confident "different" verdicts are vetoed. Hidden details are never shared with it |
 | **Notifier** | Notifies the owner and the finder of a candidate match, a verification or a handover | In-app inbox per report, stored in Firestore |
 | **Verifier** | Proves ownership before anything is handed over | The finder records a **hidden detail** that is never shown publicly. Gemini writes questions about it without giving the answer away, then grades the claimant's answers by meaning rather than exact wording. 3 attempts, then the claim locks |
 | **Coordinator** | Runs the workflow, issues a 6-character pickup code, closes the case after handover, and records every step in a visible **agent timeline** | Orchestration layer that wires the other agents together |
@@ -35,7 +37,13 @@ flowchart LR
 4. **Pickup**: once verified, the owner gets a pickup code and the handover location.
 5. **Handover**: the finder enters the owner's code and both cases close.
 
-A private **tracking code** (`report_id.secret`) lets either person reopen their case from any device. No account is needed.
+A private **tracking code** (`report_id.secret`) lets either person reopen their case from any device. No account is needed. Open cases **refresh themselves** every 15 seconds, and a toast announces any update.
+
+### What makes it more than a form
+- **Explainable AI:** every match shows the reasons, a *Why this score?* bar chart for each signal, and the Detective's note in plain words.
+- **Observable agents:** the case timeline records each agent's step with its **latency** (e.g. Intake 5.7 s, Matcher 3 ms, Detective 3.7 s).
+- **Campus activity map:** a live SVG heatmap (`/api/insights`) of open lost and found reports per location, with the current hotspot. Selecting a place filters the board.
+- **Multilingual by design:** reports and ownership answers can be written in Indian languages, and matching works across languages.
 
 ---
 
@@ -43,7 +51,8 @@ A private **tracking code** (`report_id.secret`) lets either person reopen their
 
 | Service | Use |
 |---|---|
-| **Gemini on Vertex AI** (`gemini-3.5-flash`, `google-genai` SDK) | Reads item photos, extracts structured attributes, generates ownership questions, grades answers |
+| **Gemini on Vertex AI** (`gemini-3.5-flash`, `google-genai` SDK) | Reads photos in multimodal mode, extracts and translates attributes, compares candidate pairs side by side (Detective), generates ownership questions and grades answers |
+| **Vertex AI Embeddings** (`gemini-embedding-001`) | Multilingual semantic fingerprints for meaning-based matching; older reports are backfilled at start-up |
 | **Cloud Run** | Serverless hosting for the container (scales to zero, max 3 instances) |
 | **Firestore** (Native mode) | Reports, matches and notifications |
 | **Cloud Storage** | Item photos in a **private** bucket (public access prevention on), streamed through the API |
@@ -72,7 +81,7 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 - Colour contrast meets WCAG AA, focus rings are visible, the layout is responsive down to 320 px, and `prefers-reduced-motion` is honoured.
 
 ## Efficiency
-- Matching is deterministic arithmetic: there is **no model call per pair**. Gemini runs only at intake and verification.
+- Matching is deterministic arithmetic plus a cosine similarity over 256-dimension vectors: there is **no model call per pair**. Gemini runs at intake, for at most 3 Detective reviews in parallel, and at verification.
 - Early rejection of impossible pairs, a capped candidate pool, and a top-5 limit on candidates.
 - Statistics are cached for 15 seconds. Lazy imports keep cold starts and tests fast.
 - Plain HTML, CSS and JS with no framework or build step: about 54 KB uncompressed, served gzip-compressed.
@@ -82,7 +91,7 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 ## Project structure
 ```
 app/
-  agents/        intake.py · matcher.py · verifier.py · notifier.py · coordinator.py
+  agents/        intake.py · matcher.py · detective.py · verifier.py · notifier.py · coordinator.py
   services/      llm.py (Gemini) · repository.py (Firestore/memory) · images.py (Cloud Storage/memory)
   main.py        FastAPI app factory, routes, wiring
   security.py    security headers + rate limiter
@@ -112,6 +121,7 @@ gcloud run deploy lostfound-detective --source . --region us-central1 \
 |---|---|---|
 | `USE_GEMINI` | `false` | Enable the Gemini-powered agents |
 | `GEMINI_MODEL` / `GEMINI_LOCATION` | `gemini-3.5-flash` / `global` | Vertex AI model and endpoint |
+| `EMBEDDING_MODEL` | `gemini-embedding-001` | Vertex AI embedding model |
 | `STORAGE_BACKEND` | `memory` | `firestore` in production |
 | `IMAGE_BUCKET` | – | Private Cloud Storage bucket for photos |
 | `MATCH_THRESHOLD` | `0.55` | Minimum match score to propose a match |

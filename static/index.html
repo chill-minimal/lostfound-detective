@@ -7,8 +7,8 @@
   <meta name="description" content="Report a lost or found item on campus. AI agents analyse photos, match reports, verify ownership and coordinate the handover.">
   <meta name="theme-color" content="#16233f">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=3">
-  <script type="module" src="/static/app.js?v=3"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=4">
+  <script type="module" src="/static/app.js?v=4"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -85,7 +85,7 @@
                 <div class="field">
                   <label for="description">What is it? <span class="req" aria-hidden="true">*</span></label>
                   <textarea id="description" name="description" rows="3" required minlength="10" maxlength="1000" aria-describedby="description-hint" placeholder="e.g. Black HP laptop charger with a braided cable"></textarea>
-                  <p class="hint" id="description-hint">Colour, brand, size and anything distinctive.</p>
+                  <p class="hint" id="description-hint">Colour, brand, size and anything distinctive. Any language works: English, తెలుగు, हिन्दी, தமிழ்…</p>
                 </div>
                 <div class="row-2">
                   <div class="field">
@@ -138,6 +138,19 @@
           <h2 id="board-title">Found board</h2>
           <p>Items handed in across campus. Private details are hidden, so claims are always verified.</p>
         </div>
+        <div class="insights card">
+          <div class="insights-head">
+            <div>
+              <h3 class="small-title">Campus activity map</h3>
+              <p class="muted" id="hotspot-text">Open reports by location. Select a place to filter the board.</p>
+            </div>
+            <ul class="legend" aria-label="Legend">
+              <li><span class="swatch swatch-found" aria-hidden="true"></span>Found</li>
+              <li><span class="swatch swatch-lost" aria-hidden="true"></span>Lost</li>
+            </ul>
+          </div>
+          <div class="map-wrap"><svg id="campus-map" viewBox="-110 -60 720 540" role="group" aria-label="Campus map of open reports"></svg></div>
+        </div>
         <form class="board-filters" id="board-filters" role="search" aria-label="Filter found items">
           <div class="field">
             <label for="board-q" class="sr-only">Search found items</label>
@@ -146,6 +159,10 @@
           <div class="field">
             <label for="board-category" class="sr-only">Category</label>
             <select id="board-category" name="category"><option value="">All categories</option></select>
+          </div>
+          <div class="field">
+            <label for="board-zone" class="sr-only">Location</label>
+            <select id="board-zone" name="zone"><option value="">All locations</option></select>
           </div>
         </form>
         <p class="sr-only" id="board-count" aria-live="polite"></p>
@@ -177,15 +194,16 @@
     <section class="section section-alt" id="how" aria-labelledby="how-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="how-title">Five agents, one recovery workflow</h2>
-          <p>Each agent has one job. The Coordinator chains them and records every step in your case timeline.</p>
+          <h2 id="how-title">Six agents, one recovery workflow</h2>
+          <p>Each agent has one job. The Coordinator chains them and records every step, with timings, in your case timeline.</p>
         </div>
         <ol class="agents">
-          <li class="agent"><span class="agent-n">1</span><h3>Intake agent</h3><p>Gemini on Vertex AI reads the photo and description and extracts category, colour, brand and distinguishing features.</p></li>
-          <li class="agent"><span class="agent-n">2</span><h3>Matcher agent</h3><p>Scores every counterpart report on category, attributes, keywords, time and campus distance, and explains each match.</p></li>
-          <li class="agent"><span class="agent-n">3</span><h3>Notifier agent</h3><p>Alerts both the owner and the finder the moment a strong candidate appears.</p></li>
-          <li class="agent"><span class="agent-n">4</span><h3>Verifier agent</h3><p>Asks questions only the owner can answer, based on hidden notes the finder recorded, and grades the answers.</p></li>
-          <li class="agent"><span class="agent-n">5</span><h3>Coordinator agent</h3><p>Issues a one-time pickup code, tells the owner where to collect, and closes the case on handover.</p></li>
+          <li class="agent"><span class="agent-n">1</span><h3>Intake agent</h3><p>Gemini reads the photo and description in any language, extracts category, colour, brand and features, and builds a semantic embedding.</p></li>
+          <li class="agent"><span class="agent-n">2</span><h3>Matcher agent</h3><p>Scores every counterpart on category, attributes, meaning, time and campus distance, and explains each score.</p></li>
+          <li class="agent"><span class="agent-n">3</span><h3>Detective agent</h3><p>Puts the best candidates side by side, including both photos, and gives a verdict that re-ranks or vetoes look-alikes.</p></li>
+          <li class="agent"><span class="agent-n">4</span><h3>Notifier agent</h3><p>Alerts the owner and the finder the moment a strong candidate appears.</p></li>
+          <li class="agent"><span class="agent-n">5</span><h3>Verifier agent</h3><p>Asks questions only the owner can answer, based on the finder's hidden notes, and grades the answers by meaning.</p></li>
+          <li class="agent"><span class="agent-n">6</span><h3>Coordinator agent</h3><p>Runs the pipeline, issues a one-time pickup code and closes the case on handover.</p></li>
         </ol>
       </div>
     </section>

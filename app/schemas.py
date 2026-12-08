@@ -7,7 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.agents.verifier import MAX_ATTEMPTS
-from app.models import AgentEvent, Match, MatchStatus, Notification, Report, ReportPublic, ScoreBreakdown
+from app.models import AgentEvent, DetectiveNote, Match, MatchStatus, Notification, Report, ReportPublic, ScoreBreakdown
 
 
 class MatchView(BaseModel):
@@ -15,6 +15,7 @@ class MatchView(BaseModel):
     score: float
     breakdown: ScoreBreakdown
     reasons: list[str]
+    detective: DetectiveNote | None
     status: MatchStatus
     attempts_left: int
     counterpart: ReportPublic
@@ -26,6 +27,7 @@ class MatchView(BaseModel):
             score=match.score,
             breakdown=match.breakdown,
             reasons=match.reasons,
+            detective=match.detective,
             status=match.status,
             attempts_left=max(0, MAX_ATTEMPTS - match.attempts),
             counterpart=ReportPublic.of(counterpart),
@@ -71,6 +73,20 @@ class VerificationOut(BaseModel):
 
 class HandoverIn(BaseModel):
     pickup_code: str = Field(min_length=6, max_length=6, pattern=r"^[A-Za-z0-9]{6}$")
+
+
+class ZoneActivity(BaseModel):
+    name: str
+    x: float
+    y: float
+    lost: int
+    found: int
+
+
+class Insights(BaseModel):
+    zones: list[ZoneActivity]
+    categories: dict[str, int]
+    hotspot: str | None
 
 
 class Meta(BaseModel):

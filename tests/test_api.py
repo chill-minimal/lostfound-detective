@@ -169,3 +169,13 @@ def test_rate_limiter_window_expires():
 def test_demo_seed_populates_board(settings, coordinator):
     seeded = TestClient(create_app(replace(settings, seed_demo=True), coordinator))
     assert len(seeded.get("/api/board").json()) == 6
+
+
+def test_insights_counts_open_reports_per_zone(client):
+    post_report(client, FOUND_CHARGER, hours=1)
+    post_report(client, {**LOST_CHARGER, "zone": "Canteen"}, hours=2)
+    data = client.get("/api/insights").json()
+    by_zone = {z["name"]: z for z in data["zones"]}
+    assert by_zone["Library"]["found"] == 1 and by_zone["Canteen"]["lost"] == 1
+    assert data["categories"]["electronics"] == 2
+    assert data["hotspot"] in {"Library", "Canteen"}

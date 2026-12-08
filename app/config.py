@@ -26,6 +26,7 @@ class Settings:
     region: str
     gemini_location: str
     gemini_model: str
+    embedding_model: str
     use_gemini: bool
     storage_backend: str  # "memory" | "firestore"
     bucket_name: str
@@ -47,6 +48,7 @@ def get_settings() -> Settings:
         region=os.environ.get("GOOGLE_CLOUD_REGION", "us-central1"),
         gemini_location=os.environ.get("GEMINI_LOCATION", "global"),
         gemini_model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+        embedding_model=os.environ.get("EMBEDDING_MODEL", "gemini-embedding-001"),
         use_gemini=_flag("USE_GEMINI", default=False),
         storage_backend=os.environ.get("STORAGE_BACKEND", "memory").lower(),
         bucket_name=os.environ.get("IMAGE_BUCKET", ""),

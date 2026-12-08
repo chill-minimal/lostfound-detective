@@ -239,6 +239,7 @@ async function submitReport(event) {
     setKind(state.kind);
     refreshStats();
     loadBoard();
+    loadInsights();
   } catch (err) {
     $("#result").replaceChildren();
     error.textContent = err.message;
@@ -262,10 +263,47 @@ function pendingPanel(hasPhoto) {
         h("span", {}, h("strong", { text: agent }), " ", text)))));
 }
 
+function formatMs(ms) {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+const SIGNALS = [
+  ["category", "Category"],
+  ["attributes", "Colour & brand"],
+  ["text", "Description"],
+  ["semantic", "Meaning (AI)"],
+  ["time", "Timing"],
+  ["location", "Distance"],
+];
+
+function breakdown(m) {
+  const rows = SIGNALS.filter(([key]) => m.breakdown[key] !== null && m.breakdown[key] !== undefined);
+  return h("details", { class: "why" },
+    h("summary", { text: "Why this score?" }),
+    h("div", { class: "bars" }, rows.flatMap(([key, name]) => [
+      h("span", { text: name }),
+      h("span", { class: "bar", role: "img", "aria-label": `${name} ${pct(m.breakdown[key])} percent` },
+        h("span", { style: `width:${pct(m.breakdown[key])}%` })),
+      h("span", { class: "v", text: `${pct(m.breakdown[key])}%` }),
+    ])));
+}
+
+const VERDICTS = { same: "Same item", possibly_same: "Possibly", different: "Different" };
+
+function detectiveNote(note) {
+  if (!note) return null;
+  return h("div", { class: "detective" },
+    h("strong", {}, "Detective's note",
+      h("span", { class: `verdict verdict-${note.verdict}`, text: `${VERDICTS[note.verdict]} · ${pct(note.confidence)}%` })),
+    h("p", { text: note.rationale }),
+    note.compared_photos ? h("p", { class: "muted", text: "Compared the photos side by side." }) : null);
+}
+
 function renderTimeline(trace) {
   return h("ol", { class: "timeline" }, trace.map((e, i) =>
     h("li", { style: `animation-delay:${i * 140}ms` },
-      h("div", { class: "t-agent", text: e.agent }),
+      h("div", { class: "t-agent" }, e.agent,
+        e.duration_ms != null ? h("span", { class: "t-time", text: formatMs(e.duration_ms) }) : null),
       h("div", { class: "t-action", text: e.action }),
       e.detail ? h("div", { class: "t-detail", text: e.detail }) : null)));
 }
@@ -318,7 +356,9 @@ function renderMatches(matches, ctx) {
       h("div", {},
         h("h4", { text: c.attributes.title }),
         h("p", { class: "match-meta", text: `${c.kind === "found" ? "Found" : "Lost"} at ${c.zone} · ${timeAgo(c.occurred_at)}` }),
-        h("ul", { class: "chips", "aria-label": "Why it matched" }, m.reasons.map((r) => h("li", { class: "chip chip-ok", text: r })))),
+        h("ul", { class: "chips", "aria-label": "Why it matched" }, m.reasons.map((r) => h("li", { class: "chip chip-ok", text: r }))),
+        detectiveNote(m.detective),
+        breakdown(m)),
       h("div", { class: "match-actions" }, ring(m.score), ...actions));
   }));
 }
@@ -410,12 +450,15 @@ async function openCase(rawCode) {
   container.replaceChildren(h("div", { class: "skeleton", style: "min-height:160px" }));
   try {
     const data = await api(`/api/reports/${encodeURIComponent(id)}`, { code });
+    state.caseCode = code;
+    state.caseSnapshot = snapshot(data);
     const isLost = data.report.kind === "lost";
     const verified = data.matches.find((m) => m.status === "verified" || m.status === "returned");
     container.replaceChildren(
       h("div", { class: "card panel" },
         h("div", { class: "panel-head" },
           h("h3", { text: data.report.attributes.title }),
+          h("span", { class: "live", text: "Live" }),
           h("span", { class: `status-pill status-${data.report.status === "resolved" ? "returned" : "proposed"}`, text: data.report.status })),
         h("p", { class: "muted", text: `${isLost ? "Lost" : "Found"} at ${data.report.zone} · reported ${timeAgo(data.report.created_at)} by ${data.contact_name}` }),
         verified && !isLost && verified.status === "verified"
@@ -438,6 +481,24 @@ async function openCase(rawCode) {
   }
 }
 
+function snapshot(data) {
+  return JSON.stringify([data.report.status, data.notifications.length, data.matches.map((m) => [m.id, m.status])]);
+}
+
+/** Re-check an open case every 15 s; re-render only when something changed. */
+async function pollCase() {
+  const code = state.caseCode;
+  if (!code || document.hidden || $("#verify-dialog").open) return;
+  if (document.activeElement?.closest("#case form")) return; // don't disturb typing
+  try {
+    const data = await api(`/api/reports/${encodeURIComponent(code.split(".")[0])}`, { code });
+    if (snapshot(data) !== state.caseSnapshot) {
+      await openCase(code);
+      toast("Your case has an update");
+    }
+  } catch { /* transient network errors are fine to skip */ }
+}
+
 // ------------------------------------------------------------------- board
 let boardTimer;
 async function loadBoard() {
@@ -447,6 +508,8 @@ async function loadBoard() {
   const category = $("#board-category").value;
   if (q) params.set("q", q);
   if (category) params.set("category", category);
+  const zone = $("#board-zone").value;
+  if (zone) params.set("zone", zone);
   try {
     const items = await api(`/api/board?${params}`);
     $("#board-count").textContent = `${items.length} item(s) shown`;
@@ -482,6 +545,68 @@ function prefillLost(item) {
   toast("Describe it in your own words. The agents will check if it's a match.");
 }
 
+// ------------------------------------------------------------- campus map
+const SVG_NS = "http://www.w3.org/2000/svg";
+function s(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  el.append(...children.filter(Boolean));
+  return el;
+}
+
+async function loadInsights() {
+  try {
+    const data = await api("/api/insights");
+    const map = $("#campus-map");
+    const byName = Object.fromEntries(data.zones.map((z) => [z.name, z]));
+    const links = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Library", "Academic Block A"],
+      ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
+      ["Canteen", "Auditorium"], ["Auditorium", "Parking"], ["Parking", "Main Gate"], ["Main Gate", "Bus Stop"],
+      ["Labs Block", "Sports Ground"], ["Sports Ground", "Girls Hostel"], ["Academic Block B", "Boys Hostel"]];
+    const roads = links.filter(([a, b]) => byName[a] && byName[b])
+      .map(([a, b]) => s("line", { class: "path", x1: byName[a].x, y1: byName[a].y, x2: byName[b].x, y2: byName[b].y }));
+    const zones = data.zones.map((z) => {
+      const total = z.found + z.lost;
+      const g = s("g", {
+        class: "zone", tabindex: "0", role: "button", "data-zone": z.name,
+        "aria-label": `${z.name}: ${z.found} found, ${z.lost} lost. Show items found here.`,
+        onclick: () => selectZone(z.name),
+        onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectZone(z.name); } },
+      },
+      z.found ? s("circle", { class: "found", cx: z.x, cy: z.y, r: 22 + z.found * 9 }) : null,
+      z.lost ? s("circle", { class: "lost", cx: z.x, cy: z.y, r: 22 + z.lost * 9 + (z.found ? 6 : 0) }) : null,
+      s("circle", { class: "base", cx: z.x, cy: z.y, r: 18 }),
+      s("text", { class: "count", x: z.x, y: z.y + 5, "text-anchor": "middle", text: String(total) }),
+      s("text", { x: z.x, y: z.y + 44, "text-anchor": "middle", text: z.name }));
+      return g;
+    });
+    map.replaceChildren(...roads, ...zones);
+    $("#hotspot-text").textContent = data.hotspot
+      ? `Hotspot right now: ${data.hotspot}. Select a place to filter the board.`
+      : "Open reports by location. Select a place to filter the board.";
+    highlightZone($("#board-zone").value);
+  } catch { /* the map is an enhancement; the board still works */ }
+}
+
+function highlightZone(name) {
+  for (const g of document.querySelectorAll("#campus-map .zone")) {
+    const active = g.dataset.zone === name;
+    g.classList.toggle("is-active", active);
+    g.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function selectZone(name) {
+  const select = $("#board-zone");
+  select.value = select.value === name ? "" : name;
+  highlightZone(select.value);
+  loadBoard();
+}
+
 async function refreshStats() {
   try {
     const s = await api("/api/stats");
@@ -502,6 +627,7 @@ async function init() {
   $("#board-filters").addEventListener("submit", (e) => e.preventDefault());
   $("#board-q").addEventListener("input", () => { clearTimeout(boardTimer); boardTimer = setTimeout(loadBoard, 250); });
   $("#board-category").addEventListener("change", loadBoard);
+  $("#board-zone").addEventListener("change", () => { loadBoard(); highlightZone($("#board-zone").value); });
   $("#board-grid").replaceChildren(...Array.from({ length: 3 }, () => h("li", { class: "skeleton", "aria-hidden": "true" })));
   renderSaved();
 
@@ -510,10 +636,13 @@ async function init() {
     state.zones = meta.zones;
     $("#zone").append(...meta.zones.map((z) => h("option", { value: z, text: z })));
     $("#board-category").append(...meta.categories.map((c) => h("option", { value: c, text: label(c) })));
+    $("#board-zone").append(...meta.zones.map((z) => h("option", { value: z, text: z })));
     $("#ai-status").textContent = meta.ai_enabled ? "Gemini agents on duty" : "Agents on duty";
   } catch { toast("Could not load campus locations. Please refresh."); }
   refreshStats();
   loadBoard();
+  loadInsights();
+  setInterval(pollCase, 15000);
 }
 
 init();

@@ -70,6 +70,7 @@ class AgentEvent(BaseModel):
     agent: str
     action: str
     detail: str = ""
+    duration_ms: int | None = None
     at: datetime = Field(default_factory=utc_now)
 
 
@@ -88,6 +89,7 @@ class Report(BaseModel):
     private_details: str = ""
     attributes: ItemAttributes = Field(default_factory=ItemAttributes)
     image_id: str | None = None
+    embedding: list[float] = Field(default_factory=list)
     token_hash: str
     trace: list[AgentEvent] = Field(default_factory=list)
 
@@ -128,6 +130,22 @@ class ScoreBreakdown(BaseModel):
     text: float
     time: float
     location: float
+    semantic: float | None = None
+
+
+class Verdict(StrEnum):
+    SAME = "same"
+    POSSIBLY_SAME = "possibly_same"
+    DIFFERENT = "different"
+
+
+class DetectiveNote(BaseModel):
+    """The Detective agent's side-by-side judgement of a candidate pair."""
+
+    verdict: Verdict
+    confidence: float = Field(ge=0.0, le=1.0)
+    rationale: str = Field(max_length=400)
+    compared_photos: bool = False
 
 
 class Match(BaseModel):
@@ -139,6 +157,7 @@ class Match(BaseModel):
     score: float
     breakdown: ScoreBreakdown
     reasons: list[str] = Field(default_factory=list)
+    detective: DetectiveNote | None = None
     status: MatchStatus = MatchStatus.PROPOSED
     questions: list[str] = Field(default_factory=list)
     attempts: int = 0

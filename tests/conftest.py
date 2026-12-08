@@ -17,15 +17,24 @@ from app.services.repository import InMemoryRepository
 
 
 class FakeLLM:
-    """Returns queued responses per schema name; records every prompt."""
+    """Returns canned responses per schema name and deterministic embeddings; records calls."""
 
-    def __init__(self, responses: dict[str, BaseModel | None] | None = None) -> None:
+    def __init__(self, responses: dict[str, BaseModel | None] | None = None, embeddings: dict | None = None) -> None:
         self.responses = responses or {}
+        self.embeddings = embeddings or {}
         self.prompts: list[str] = []
+        self.image_counts: list[int] = []
 
-    def generate(self, prompt, schema, image=None, mime_type=None):  # noqa: ANN001
+    def generate(self, prompt, schema, images=()):
         self.prompts.append(prompt)
+        self.image_counts.append(len(images))
         return self.responses.get(schema.__name__)
+
+    def embed(self, text):
+        for needle, vector in self.embeddings.items():
+            if needle in text.lower():
+                return vector
+        return None
 
 
 @pytest.fixture

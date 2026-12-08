@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -14,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.agents.coordinator import Coordinator, NewReport, WorkflowError
+from app.agents.detective import DetectiveAgent
 from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
@@ -26,15 +28,17 @@ from app.schemas import (
     ClaimStarted,
     HandoverIn,
     Health,
+    Insights,
     MatchView,
     Meta,
     OwnerReport,
     ReportCreated,
     Stats,
     VerificationOut,
+    ZoneActivity,
 )
 from app.security import RateLimiter, RateLimitMiddleware, SecurityHeadersMiddleware
-from app.seed import seed_demo
+from app.seed import backfill_embeddings, seed_demo
 from app.services.images import (
     CloudStorageImageStore,
     ImageRejected,
@@ -85,6 +89,7 @@ def build_coordinator(
         matcher=MatcherAgent(settings.match_threshold),
         verifier=VerifierAgent(llm),
         notifier=NotifierAgent(repo),
+        detective=DetectiveAgent(llm),
     )
 
 
@@ -109,10 +114,18 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
             added = seed_demo(coordinator)
             if added:
                 logger.info("Seeded %d demo reports", added)
+            filled = backfill_embeddings(coordinator)
+            if filled:
+                logger.info("Backfilled %d semantic embeddings", filled)
         except Exception:
             logger.exception("Demo seeding failed; continuing with an empty board")
 
     stats_cache: dict[str, tuple[float, Stats]] = {}
+    insights_cache: dict[str, tuple[float, Insights]] = {}
+
+    def invalidate_caches() -> None:
+        stats_cache.clear()
+        insights_cache.clear()
 
     @app.exception_handler(WorkflowError)
     async def workflow_error(_: Request, exc: WorkflowError) -> JSONResponse:
@@ -136,10 +149,37 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
         stats_cache["stats"] = (time.monotonic(), fresh)
         return fresh
 
+    @app.get("/api/insights", response_model=Insights)
+    def insights() -> Insights:
+        """Where things go missing: open reports per campus zone, plus category mix."""
+        cached = insights_cache.get("insights")
+        if cached and time.monotonic() - cached[0] < STATS_TTL_SECONDS:
+            return cached[1]
+        counts = {zone: {ReportKind.LOST: 0, ReportKind.FOUND: 0} for zone in ZONES}
+        categories: Counter[str] = Counter()
+        for kind in ReportKind:
+            for report in coordinator.repo.active_reports(kind):
+                if report.zone in counts:
+                    counts[report.zone][kind] += 1
+                categories[report.attributes.category.value] += 1
+        zones = [
+            ZoneActivity(name=z, x=ZONES[z][0], y=ZONES[z][1], lost=c[ReportKind.LOST], found=c[ReportKind.FOUND])
+            for z, c in counts.items()
+        ]
+        busiest = max(zones, key=lambda z: z.lost + z.found)
+        fresh = Insights(
+            zones=zones,
+            categories=dict(categories.most_common()),
+            hotspot=busiest.name if busiest.lost + busiest.found else None,
+        )
+        insights_cache["insights"] = (time.monotonic(), fresh)
+        return fresh
+
     @app.get("/api/board", response_model=list[ReportPublic])
     def board(
         kind: ReportKind = ReportKind.FOUND,
         category: Category | None = None,
+        zone: Annotated[str, Query(max_length=40)] = "",
         q: Annotated[str, Query(max_length=60)] = "",
     ) -> list[ReportPublic]:
         needle = q.strip().lower()
@@ -148,6 +188,8 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
             if report.status is not ReportStatus.OPEN:
                 continue
             if category and report.attributes.category is not category:
+                continue
+            if zone and report.zone != zone:
                 continue
             haystack = f"{report.attributes.title} {report.description} {' '.join(report.attributes.keywords)}"
             if needle and needle not in haystack.lower():
@@ -223,7 +265,7 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
             image=data,
             mime_type=mime,
         )
-        stats_cache.clear()
+        invalidate_caches()
         pairs = []
         for match in result.matches:
             other_id = match.found_id if kind is ReportKind.LOST else match.lost_id
@@ -244,13 +286,13 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
     @app.post("/api/matches/{match_id}/verify", response_model=VerificationOut)
     def verify_claim(match_id: str, body: AnswersIn, tracking_code: TrackingCode) -> VerificationOut:
         result = coordinator.verify_claim(match_id, tracking_code, body.cleaned())
-        stats_cache.clear()
+        invalidate_caches()
         return VerificationOut(**{f: getattr(result, f) for f in VerificationOut.model_fields})
 
     @app.post("/api/matches/{match_id}/handover", status_code=204)
     def handover(match_id: str, body: HandoverIn, tracking_code: TrackingCode) -> Response:
         coordinator.confirm_handover(match_id, tracking_code, body.pickup_code)
-        stats_cache.clear()
+        invalidate_caches()
         return Response(status_code=204)
 
     # ---------------------------------------------------------- web client
