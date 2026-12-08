@@ -1,0 +1,73 @@
+from datetime import timedelta
+
+from app.agents.intake import IntakeAgent, IntakeResult
+from app.agents.verifier import FALLBACK_QUESTIONS, Grade, QuestionSet, VerifierAgent
+from app.models import Category, Report, ReportKind, utc_now
+from tests.conftest import FakeLLM
+
+
+def found_report(secret="Yellow smiley sticker on the brick and a red velcro tie"):
+    return Report(
+        kind=ReportKind.FOUND,
+        description="Black HP laptop charger",
+        zone="Library",
+        occurred_at=utc_now() - timedelta(hours=1),
+        contact_name="desk",
+        private_details=secret,
+        token_hash="h",
+    )
+
+
+def test_intake_rules_extract_category_colour_and_brand():
+    attrs, note = IntakeAgent(None).analyse(ReportKind.LOST, "Lost my blue Milton steel water bottle")
+    assert attrs.category is Category.BOTTLE
+    assert (attrs.color, attrs.brand) == ("blue", "milton")
+    assert "rules" in note
+
+
+def test_intake_uses_gemini_output_and_keeps_rule_keywords():
+    llm = FakeLLM({"IntakeResult": IntakeResult(category=Category.ELECTRONICS, title="HP charger", color="Black",
+                                                  brand="HP", features=["braided cable"], keywords=["adapter"])})
+    attrs, note = IntakeAgent(llm).analyse(ReportKind.FOUND, "black hp charger", image=b"x", mime_type="image/png")
+    assert attrs.title == "HP charger" and attrs.brand == "hp" and attrs.color == "black"
+    assert "adapter" in attrs.keywords and "charger" in attrs.keywords
+    assert "photo" in note
+
+
+def test_intake_falls_back_when_gemini_fails():
+    attrs, note = IntakeAgent(FakeLLM()).analyse(ReportKind.LOST, "lost my wallet")
+    assert attrs.category is Category.WALLET
+    assert "unavailable" in note
+
+
+def test_verifier_fallback_questions_and_keyword_grading():
+    verifier = VerifierAgent(None)
+    report = found_report()
+    assert verifier.questions_for(report) == FALLBACK_QUESTIONS
+    passed, confidence, _ = verifier.grade(report, FALLBACK_QUESTIONS, ["yellow smiley sticker", "red velcro tie"])
+    assert passed and confidence >= 0.7
+    failed, low, _ = verifier.grade(report, FALLBACK_QUESTIONS, ["it is black", "made by hp"])
+    assert not failed and low < 0.7
+
+
+def test_verifier_rejects_empty_answers():
+    passed, confidence, feedback = VerifierAgent(None).grade(found_report(), ["q"], ["  "])
+    assert not passed and confidence == 0 and "empty" in feedback
+
+
+def test_verifier_uses_gemini_questions_and_grade_without_leaking_secret():
+    llm = FakeLLM({"QuestionSet": QuestionSet(questions=["What is stuck on the brick?", "How is the cable tied?"]),
+                   "Grade": Grade(confidence=0.92, rationale="matches")})
+    verifier = VerifierAgent(llm)
+    report = found_report()
+    questions = verifier.questions_for(report)
+    assert questions[0] == "What is stuck on the brick?"
+    passed, confidence, feedback = verifier.grade(report, questions, ["a smiley", "velcro"])
+    assert passed and confidence == 0.92
+    assert "smiley" not in feedback
+
+
+def test_verifier_clamps_out_of_range_confidence():
+    llm = FakeLLM({"Grade": Grade(confidence=7.0, rationale="")})
+    _, confidence, _ = VerifierAgent(llm).grade(found_report(), ["q"], ["answer"])
+    assert confidence == 1.0

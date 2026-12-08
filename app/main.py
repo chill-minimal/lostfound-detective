@@ -1,0 +1,267 @@
+"""FastAPI application: HTTP API plus the static web client."""
+
+from __future__ import annotations
+
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from app.agents.coordinator import Coordinator, NewReport, WorkflowError
+from app.agents.intake import IntakeAgent
+from app.agents.matcher import MatcherAgent
+from app.agents.notifier import NotifierAgent
+from app.agents.verifier import VerifierAgent
+from app.campus import ZONES, is_known_zone
+from app.config import Settings, get_settings
+from app.models import Category, ReportKind, ReportPublic, ReportStatus, utc_now
+from app.schemas import (
+    AnswersIn,
+    ClaimStarted,
+    HandoverIn,
+    Health,
+    MatchView,
+    Meta,
+    OwnerReport,
+    ReportCreated,
+    Stats,
+    VerificationOut,
+)
+from app.security import RateLimiter, RateLimitMiddleware, SecurityHeadersMiddleware
+from app.seed import seed_demo
+from app.services.images import (
+    CloudStorageImageStore,
+    ImageRejected,
+    ImageStore,
+    InMemoryImageStore,
+    detect_image_type,
+)
+from app.services.llm import StructuredLLM, build_llm
+from app.services.repository import FirestoreRepository, InMemoryRepository, Repository
+from app.text import clean
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("lostfound")
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+MAX_REPORT_AGE = timedelta(days=60)
+STATS_TTL_SECONDS = 15.0
+BOARD_LIMIT = 24
+
+TrackingCode = Annotated[str, Header(alias="X-Tracking-Code", min_length=16, max_length=64)]
+
+
+def build_coordinator(
+    settings: Settings,
+    repo: Repository | None = None,
+    images: ImageStore | None = None,
+    llm: StructuredLLM | None = None,
+) -> Coordinator:
+    """Wire the agents together. Tests pass in fakes; production uses Google Cloud."""
+    if repo is None:
+        repo = (
+            FirestoreRepository(settings.project_id)
+            if settings.storage_backend == "firestore"
+            else InMemoryRepository()
+        )
+    if images is None:
+        images = (
+            CloudStorageImageStore(settings.bucket_name, settings.project_id)
+            if settings.use_cloud_storage
+            else InMemoryImageStore()
+        )
+    if llm is None:
+        llm = build_llm(settings)
+    return Coordinator(
+        repo=repo,
+        images=images,
+        intake=IntakeAgent(llm),
+        matcher=MatcherAgent(settings.match_threshold),
+        verifier=VerifierAgent(llm),
+        notifier=NotifierAgent(repo),
+    )
+
+
+def create_app(settings: Settings | None = None, coordinator: Coordinator | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    coordinator = coordinator or build_coordinator(settings)
+    ai_enabled = coordinator.intake.uses_ai
+
+    app = FastAPI(
+        title="Lost & Found Detective",
+        version="1.0.0",
+        description="Multi-agent lost & found recovery for campuses.",
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+    app.add_middleware(RateLimitMiddleware, limiter=RateLimiter(settings.rate_limit_per_minute))
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    if settings.seed_demo:
+        try:
+            added = seed_demo(coordinator)
+            if added:
+                logger.info("Seeded %d demo reports", added)
+        except Exception:
+            logger.exception("Demo seeding failed; continuing with an empty board")
+
+    stats_cache: dict[str, tuple[float, Stats]] = {}
+
+    @app.exception_handler(WorkflowError)
+    async def workflow_error(_: Request, exc: WorkflowError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status_code)
+
+    # ------------------------------------------------------------- read APIs
+    @app.get("/healthz", response_model=Health, include_in_schema=False)
+    def health() -> Health:
+        return Health(status="ok", time=utc_now())
+
+    @app.get("/api/meta", response_model=Meta)
+    def meta() -> Meta:
+        return Meta(zones=list(ZONES), categories=[c.value for c in Category], ai_enabled=ai_enabled)
+
+    @app.get("/api/stats", response_model=Stats)
+    def stats() -> Stats:
+        cached = stats_cache.get("stats")
+        if cached and time.monotonic() - cached[0] < STATS_TTL_SECONDS:
+            return cached[1]
+        fresh = Stats(**coordinator.repo.stats())
+        stats_cache["stats"] = (time.monotonic(), fresh)
+        return fresh
+
+    @app.get("/api/board", response_model=list[ReportPublic])
+    def board(
+        kind: ReportKind = ReportKind.FOUND,
+        category: Category | None = None,
+        q: Annotated[str, Query(max_length=60)] = "",
+    ) -> list[ReportPublic]:
+        needle = q.strip().lower()
+        items = []
+        for report in coordinator.repo.active_reports(kind):
+            if report.status is not ReportStatus.OPEN:
+                continue
+            if category and report.attributes.category is not category:
+                continue
+            haystack = f"{report.attributes.title} {report.description} {' '.join(report.attributes.keywords)}"
+            if needle and needle not in haystack.lower():
+                continue
+            items.append(ReportPublic.of(report))
+            if len(items) >= BOARD_LIMIT:
+                break
+        return items
+
+    @app.get("/api/reports/{report_id}", response_model=OwnerReport)
+    def owner_report(report_id: str, tracking_code: TrackingCode) -> OwnerReport:
+        view = coordinator.owner_view(report_id, tracking_code)
+        return OwnerReport(
+            report=ReportPublic.of(view.report),
+            contact_name=view.report.contact_name,
+            matches=[MatchView.of(m, other) for m, other in view.matches],
+            notifications=view.notifications,
+            trace=view.report.trace,
+        )
+
+    @app.get("/api/reports/{report_id}/image", include_in_schema=False)
+    def report_image(report_id: str) -> Response:
+        report = coordinator.repo.get_report(report_id)
+        if report is None or report.image_id is None:
+            raise HTTPException(404, "Image not found.")
+        stored = coordinator.images.get(report.image_id)
+        if stored is None:
+            raise HTTPException(404, "Image not found.")
+        data, mime = stored
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+    # ------------------------------------------------------------ write APIs
+    @app.post("/api/reports", response_model=ReportCreated, status_code=201)
+    async def create_report(
+        kind: Annotated[ReportKind, Form()],
+        description: Annotated[str, Form(min_length=10, max_length=1000)],
+        zone: Annotated[str, Form(max_length=40)],
+        occurred_at: Annotated[datetime, Form()],
+        contact_name: Annotated[str, Form(min_length=2, max_length=60)],
+        location_detail: Annotated[str, Form(max_length=120)] = "",
+        private_details: Annotated[str, Form(max_length=500)] = "",
+        image: Annotated[UploadFile | None, File()] = None,
+    ) -> ReportCreated:
+        if not is_known_zone(zone):
+            raise HTTPException(422, "Please choose a campus location from the list.")
+        when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=timezone.utc)
+        now = utc_now()
+        if when > now + timedelta(hours=1) or when < now - MAX_REPORT_AGE:
+            raise HTTPException(422, "The date must be within the last 60 days.")
+        secret = clean(private_details, 500)
+        if kind is ReportKind.FOUND and len(secret) < 8:
+            raise HTTPException(
+                422, "Add a hidden detail only the owner would know (at least 8 characters)."
+            )
+
+        data: bytes | None = None
+        mime: str | None = None
+        if image is not None and image.filename:
+            data = await image.read(settings.max_upload_bytes + 1)
+            try:
+                mime = detect_image_type(data, settings.max_upload_bytes)
+            except ImageRejected as exc:
+                raise HTTPException(422, str(exc)) from exc
+
+        result = coordinator.submit_report(
+            NewReport(
+                kind=kind,
+                description=clean(description, 1000),
+                zone=zone,
+                occurred_at=when,
+                contact_name=clean(contact_name, 60),
+                location_detail=clean(location_detail, 120),
+                private_details=secret,
+            ),
+            image=data,
+            mime_type=mime,
+        )
+        stats_cache.clear()
+        pairs = []
+        for match in result.matches:
+            other_id = match.found_id if kind is ReportKind.LOST else match.lost_id
+            other = coordinator.repo.get_report(other_id)
+            if other is not None:
+                pairs.append(MatchView.of(match, other))
+        return ReportCreated(
+            report=ReportPublic.of(result.report),
+            tracking_code=result.token,
+            matches=pairs,
+            trace=result.report.trace,
+        )
+
+    @app.post("/api/matches/{match_id}/claim", response_model=ClaimStarted)
+    def start_claim(match_id: str, tracking_code: TrackingCode) -> ClaimStarted:
+        return ClaimStarted(match_id=match_id, questions=coordinator.start_claim(match_id, tracking_code))
+
+    @app.post("/api/matches/{match_id}/verify", response_model=VerificationOut)
+    def verify_claim(match_id: str, body: AnswersIn, tracking_code: TrackingCode) -> VerificationOut:
+        result = coordinator.verify_claim(match_id, tracking_code, body.cleaned())
+        stats_cache.clear()
+        return VerificationOut(**{f: getattr(result, f) for f in VerificationOut.model_fields})
+
+    @app.post("/api/matches/{match_id}/handover", status_code=204)
+    def handover(match_id: str, body: HandoverIn, tracking_code: TrackingCode) -> Response:
+        coordinator.confirm_handover(match_id, tracking_code, body.pickup_code)
+        stats_cache.clear()
+        return Response(status_code=204)
+
+    # ---------------------------------------------------------- web client
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    return app
+
+
+app = create_app()

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lost &amp; Found Detective · AI agents that reunite campus belongings</title>
+  <meta name="description" content="Report a lost or found item on campus. AI agents analyse photos, match reports, verify ownership and coordinate the handover.">
+  <meta name="theme-color" content="#16233f">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css?v=2">
+  <script type="module" src="/static/app.js?v=2"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Lost &amp; Found Detective home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M19.5 19.5 27 27" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M9.5 13.5l2.4 2.4 4.6-5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Lost &amp; Found <strong>Detective</strong></span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="#report">Report</a></li>
+          <li><a href="#board">Found board</a></li>
+          <li><a href="#track">Track</a></li>
+          <li><a href="#how">How it works</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> <span id="ai-status">Agents on duty</span></p>
+          <h1 id="hero-title">Lost something on campus? <em>Our agents are already looking.</em></h1>
+          <p class="lede">Snap a photo or describe the item. AI agents read it, search every report, quiz the claimant to prove ownership, and arrange a safe handover.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="#report" data-kind-link="lost">I lost something</a>
+            <a class="btn btn-ghost btn-lg" href="#report" data-kind-link="found">I found something</a>
+          </div>
+        </div>
+        <dl class="stats" aria-label="Live statistics">
+          <div class="stat"><dt>Items found</dt><dd id="stat-found">–</dd></div>
+          <div class="stat"><dt>Items lost</dt><dd id="stat-lost">–</dd></div>
+          <div class="stat"><dt>Matches made</dt><dd id="stat-matches">–</dd></div>
+          <div class="stat"><dt>Returned</dt><dd id="stat-returned">–</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section" id="report" aria-labelledby="report-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="report-title">File a report</h2>
+          <p>It takes under a minute. You'll get a private tracking code to follow your case.</p>
+        </div>
+
+        <div class="card report-card">
+          <div class="tabs" role="tablist" aria-label="Report type">
+            <button type="button" role="tab" id="tab-lost" aria-controls="report-form" aria-selected="true" data-kind="lost">I lost something</button>
+            <button type="button" role="tab" id="tab-found" aria-controls="report-form" aria-selected="false" tabindex="-1" data-kind="found">I found something</button>
+          </div>
+
+          <form id="report-form" role="tabpanel" aria-labelledby="tab-lost" novalidate>
+            <input type="hidden" name="kind" value="lost">
+            <div class="form-grid">
+              <div class="field field-photo">
+                <span class="label" id="photo-label">Photo <span class="optional">(optional, helps the AI)</span></span>
+                <label class="dropzone" for="photo">
+                  <input id="photo" name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-hint photo-label">
+                  <img id="photo-preview" alt="" hidden>
+                  <span class="dropzone-empty">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                    <strong>Add a photo</strong>
+                    <span id="photo-hint">JPEG, PNG or WebP · up to 5 MB</span>
+                  </span>
+                </label>
+                <button type="button" class="link-btn" id="photo-clear" hidden>Remove photo</button>
+              </div>
+
+              <div class="field-stack">
+                <div class="field">
+                  <label for="description">What is it? <span class="req" aria-hidden="true">*</span></label>
+                  <textarea id="description" name="description" rows="3" required minlength="10" maxlength="1000" aria-describedby="description-hint" placeholder="e.g. Black HP laptop charger with a braided cable"></textarea>
+                  <p class="hint" id="description-hint">Colour, brand, size and anything distinctive.</p>
+                </div>
+                <div class="row-2">
+                  <div class="field">
+                    <label for="zone">Where? <span class="req" aria-hidden="true">*</span></label>
+                    <select id="zone" name="zone" required><option value="">Choose a place…</option></select>
+                  </div>
+                  <div class="field">
+                    <label for="occurred_at"><span data-when-label>When did you lose it?</span> <span class="req" aria-hidden="true">*</span></label>
+                    <input id="occurred_at" name="occurred_at" type="datetime-local" required>
+                  </div>
+                </div>
+                <div class="row-2">
+                  <div class="field">
+                    <label for="location_detail"><span data-detail-label>Exact spot</span> <span class="optional">(optional)</span></label>
+                    <input id="location_detail" name="location_detail" maxlength="120" placeholder="e.g. 2nd floor reading hall">
+                  </div>
+                  <div class="field">
+                    <label for="contact_name">Your name <span class="req" aria-hidden="true">*</span></label>
+                    <input id="contact_name" name="contact_name" required minlength="2" maxlength="60" autocomplete="name">
+                  </div>
+                </div>
+                <div class="field found-only" hidden>
+                  <label for="private_details">Hidden detail only the owner would know <span class="req" aria-hidden="true">*</span></label>
+                  <textarea id="private_details" name="private_details" rows="2" maxlength="500" aria-describedby="private-hint" placeholder="e.g. Yellow smiley sticker on the brick; red velcro tie on the cable"></textarea>
+                  <p class="hint" id="private-hint">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                    Never shown publicly. The Verifier agent uses it to quiz claimants.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-foot">
+              <p class="form-error" id="form-error" role="alert" hidden></p>
+              <button class="btn btn-primary btn-lg" type="submit" id="submit-btn">
+                <span class="btn-label">Send to the agents</span>
+                <span class="spinner" aria-hidden="true"></span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="result" class="result" tabindex="-1" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="board" aria-labelledby="board-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="board-title">Found board</h2>
+          <p>Items handed in across campus. Private details are hidden, so claims are always verified.</p>
+        </div>
+        <form class="board-filters" id="board-filters" role="search" aria-label="Filter found items">
+          <div class="field">
+            <label for="board-q" class="sr-only">Search found items</label>
+            <input id="board-q" name="q" type="search" maxlength="60" placeholder="Search: charger, wallet, bottle…">
+          </div>
+          <div class="field">
+            <label for="board-category" class="sr-only">Category</label>
+            <select id="board-category" name="category"><option value="">All categories</option></select>
+          </div>
+        </form>
+        <p class="sr-only" id="board-count" aria-live="polite"></p>
+        <ul class="board-grid" id="board-grid" aria-labelledby="board-title"></ul>
+      </div>
+    </section>
+
+    <section class="section" id="track" aria-labelledby="track-title">
+      <div class="container narrow">
+        <div class="section-head">
+          <h2 id="track-title">Track a report</h2>
+          <p>Paste your tracking code to see matches, answer ownership questions or confirm a handover.</p>
+        </div>
+        <form class="card track-form" id="track-form">
+          <div class="field grow">
+            <label for="tracking">Tracking code</label>
+            <input id="tracking" name="tracking" required autocomplete="off" spellcheck="false" placeholder="rep_xxxxxxxx.xxxxxxxxxxxx">
+          </div>
+          <button class="btn btn-primary" type="submit">Open case</button>
+        </form>
+        <div id="my-reports" class="my-reports" hidden>
+          <h3 class="small-title">Saved on this device</h3>
+          <ul id="my-reports-list"></ul>
+        </div>
+        <div id="case" class="case" tabindex="-1" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="how" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="how-title">Five agents, one recovery workflow</h2>
+          <p>Each agent has one job. The Coordinator chains them and records every step in your case timeline.</p>
+        </div>
+        <ol class="agents">
+          <li class="agent"><span class="agent-n">1</span><h3>Intake agent</h3><p>Gemini on Vertex AI reads the photo and description and extracts category, colour, brand and distinguishing features.</p></li>
+          <li class="agent"><span class="agent-n">2</span><h3>Matcher agent</h3><p>Scores every counterpart report on category, attributes, keywords, time and campus distance, and explains each match.</p></li>
+          <li class="agent"><span class="agent-n">3</span><h3>Notifier agent</h3><p>Alerts both the owner and the finder the moment a strong candidate appears.</p></li>
+          <li class="agent"><span class="agent-n">4</span><h3>Verifier agent</h3><p>Asks questions only the owner can answer, based on hidden notes the finder recorded, and grades the answers.</p></li>
+          <li class="agent"><span class="agent-n">5</span><h3>Coordinator agent</h3><p>Issues a one-time pickup code, tells the owner where to collect, and closes the case on handover.</p></li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Lost &amp; Found Detective · Built for PromptWars with Gemini, Firestore, Cloud Storage and Cloud Run.</p>
+      <p><a href="/api/docs">API docs</a></p>
+    </div>
+  </footer>
+
+  <dialog id="verify-dialog" aria-labelledby="verify-title">
+    <form method="dialog" id="verify-form" class="dialog-body">
+      <h2 id="verify-title">Prove it's yours</h2>
+      <p class="muted">The Verifier agent compares your answers with private notes from the finder. You have <strong id="attempts-left">3</strong> attempts.</p>
+      <div id="questions"></div>
+      <p class="form-error" id="verify-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="verify-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="verify-submit"><span class="btn-label">Submit answers</span><span class="spinner" aria-hidden="true"></span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
