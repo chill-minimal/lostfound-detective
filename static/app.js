@@ -1,4 +1,4 @@
-// Lost & Found Detective — web client.
+// Lost & Found Detective: web client.
 // No framework and no innerHTML with data: every node is built with textContent, so it is XSS-safe.
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -181,35 +181,38 @@ function focusHeading() {
 }
 
 // ------------------------------------------------------------------ browse
+const ref = (id) => `LF-${id.slice(-5).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
+const stamp = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 async function renderBrowse() {
   view.replaceChildren(
     h("div", { class: "wrap page" },
       h("div", { class: "page-head" },
         h("div", {},
-          h("h1", { text: "Found on campus" }),
-          h("p", { id: "browse-sub", text: "Items handed in by students and staff, waiting for their owners." })),
+          h("h1", { text: "Found items" }),
+          h("p", { id: "browse-sub", text: "Things handed in around campus that haven't been collected yet." })),
         h("div", { class: "head-actions" },
-          h("a", { class: "btn", href: "#/report?kind=found" }, "I found something"),
-          h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "I lost something"))),
+          h("a", { class: "btn", href: "#/report?kind=found" }, "Hand in an item"),
+          h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item"))),
       campusPanel(),
-      h("div", { class: "browse" },
-        h("aside", { class: "filters", "aria-label": "Filters" },
+      h("section", { class: "inventory", "aria-labelledby": "inv-title" },
+        h("h2", { id: "inv-title", class: "sr-only", text: "Item list" }),
+        h("form", { class: "toolbar", role: "search", onsubmit: (e) => e.preventDefault() },
           h("div", { class: "search" },
             svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7 }), svg("path", { d: "m20 20-3.5-3.5" })),
-            h("label", { for: "q", class: "sr-only", text: "Search found items" }),
-            h("input", { id: "q", type: "search", placeholder: "Search items", maxlength: "60", value: state.filters.q,
+            h("label", { for: "q", class: "sr-only", text: "Search" }),
+            h("input", { id: "q", type: "search", placeholder: "Search by name, colour or brand", maxlength: "60", value: state.filters.q,
               oninput: (e) => { state.filters.q = e.target.value; renderResults(); } })),
-          h("div", { class: "filter-group", id: "f-category" }),
-          h("div", { class: "filter-group", id: "f-zone" })),
-        h("section", { "aria-labelledby": "results-label" },
-          h("div", { class: "results-bar" },
-            h("span", { id: "results-label", role: "status" }, "Loading…"),
-            h("div", { class: "active-filters", id: "active-filters" }),
-            h("label", { class: "sr-only", for: "sort", text: "Sort" }),
-            h("select", { id: "sort", onchange: (e) => { state.filters.sort = e.target.value; renderResults(); } },
-              h("option", { value: "new", text: "Newest first" }),
-              h("option", { value: "old", text: "Oldest first" }))),
-          h("div", { class: "grid", id: "results" }, Array.from({ length: 6 }, () => h("div", { class: "skeleton", style: "height:250px" })))))));
+          h("label", { for: "f-category", class: "sr-only", text: "Category" }),
+          h("select", { id: "f-category", onchange: (e) => { state.filters.category = e.target.value; renderResults(); } }),
+          h("label", { for: "f-zone", class: "sr-only", text: "Location" }),
+          h("select", { id: "f-zone", onchange: (e) => setZone(e.target.value) }),
+          h("label", { for: "sort", class: "sr-only", text: "Sort" }),
+          h("select", { id: "sort", onchange: (e) => { state.filters.sort = e.target.value; renderResults(); } },
+            h("option", { value: "new", text: "Newest first" }),
+            h("option", { value: "old", text: "Oldest first" }))),
+        h("p", { class: "count-line", id: "results-label", role: "status", text: "Loading items…" }),
+        h("div", { class: "list", id: "results" }, Array.from({ length: 5 }, () => h("div", { class: "skeleton", style: "height:64px;margin:8px 12px" }))))));
   $("#sort").value = state.filters.sort;
   focusHeading();
 
@@ -219,13 +222,13 @@ async function renderBrowse() {
     api("/api/insights").catch(() => null),
   ]);
   if (stats) {
-    $("#browse-sub").textContent = `${stats.found} items handed in · ${stats.returned} returned to their owners · ${stats.lost} reported lost`;
+    $("#browse-sub").textContent = `${stats.found} handed in so far, ${stats.returned} back with their owners, ${stats.lost} reported lost.`;
   }
   if (!items) {
-    $("#results").replaceChildren(h("div", { class: "panel empty", style: "grid-column:1/-1" },
-      h("h3", { text: "Couldn't load items" }), h("p", { text: "Check your connection and try again." }),
-      h("button", { class: "btn", onclick: renderBrowse }, "Retry")));
     $("#results-label").textContent = "";
+    $("#results").replaceChildren(h("div", { class: "empty" },
+      h("h3", { text: "The list didn't load" }), h("p", { text: "Check your connection and try again." }),
+      h("button", { class: "btn", onclick: renderBrowse }, "Try again")));
     return;
   }
   state.items = items;
@@ -241,91 +244,75 @@ function filtered() {
     if (category && it.attributes.category !== category) return false;
     if (zone && it.zone !== zone) return false;
     if (!needle) return true;
-    const hay = `${it.attributes.title} ${it.description} ${it.attributes.keywords.join(" ")} ${it.attributes.color} ${it.attributes.brand}`;
+    const hay = `${it.attributes.title} ${it.description} ${it.attributes.keywords.join(" ")} ${it.attributes.color} ${it.attributes.brand} ${ref(it.id)}`;
     return hay.toLowerCase().includes(needle);
   });
   list.sort((a, b) => (sort === "old" ? 1 : -1) * (new Date(a.occurred_at) - new Date(b.occurred_at)));
   return list;
 }
 
-function optionList(group, title, options, current, onPick) {
-  const name = `f-${group}`;
-  return [
-    h("h3", { text: title }),
-    h("div", { class: "opt-list", role: "radiogroup", "aria-label": title },
-      options.map(([value, text, n]) => {
-        const id = `${name}-${value || "all"}`.replace(/\s+/g, "-");
-        return h("div", { class: "opt-item" },
-          h("input", { type: "radio", name, id, value, checked: value === current, onchange: () => onPick(value) }),
-          h("label", { for: id }, h("span", { text }), h("span", { class: "n", text: String(n) })));
-      })),
-  ];
+function fillSelect(select, allText, options, current) {
+  select.replaceChildren(h("option", { value: "", text: allText }),
+    ...options.map(([value, text, n]) => h("option", { value, text: `${text} (${n})` })));
+  select.value = current;
 }
 
 function renderResults() {
-  const { category, zone, q } = state.filters;
+  const { category, zone } = state.filters;
   const base = state.items;
   const byCat = (c) => base.filter((it) => it.attributes.category === c && (!zone || it.zone === zone)).length;
   const byZone = (z) => base.filter((it) => it.zone === z && (!category || it.attributes.category === category)).length;
-  const cats = state.meta.categories.filter((c) => byCat(c) > 0 || c === category);
-  const zones = state.meta.zones.filter((z) => byZone(z) > 0 || z === zone);
-
-  $("#f-category").replaceChildren(...optionList("category", "Category",
-    [["", "All categories", base.filter((it) => !zone || it.zone === zone).length], ...cats.map((c) => [c, label(c), byCat(c)])],
-    category, (v) => { state.filters.category = v; renderResults(); }));
-  $("#f-zone").replaceChildren(...optionList("zone", "Location",
-    [["", "Anywhere", base.filter((it) => !category || it.attributes.category === category).length], ...zones.map((z) => [z, z, byZone(z)])],
-    zone, (v) => setZone(v)));
+  fillSelect($("#f-category"), "All categories",
+    state.meta.categories.filter((c) => byCat(c) > 0 || c === category).map((c) => [c, label(c), byCat(c)]), category);
+  fillSelect($("#f-zone"), "All locations",
+    state.meta.zones.filter((z) => byZone(z) > 0 || z === zone).map((z) => [z, z, byZone(z)]), zone);
 
   const list = filtered();
-  $("#results-label").textContent = `${list.length} ${list.length === 1 ? "item" : "items"}`;
-  const chips = [];
-  if (q) chips.push(["q", `“${q}”`]);
-  if (category) chips.push(["category", label(category)]);
-  if (zone) chips.push(["zone", zone]);
-  $("#active-filters").replaceChildren(...chips.map(([key, text]) =>
-    h("button", { class: "chip-x", type: "button", "aria-label": `Remove filter ${text}`,
-      onclick: () => { state.filters[key] = ""; if (key === "q") $("#q").value = ""; if (key === "zone") setZone(""); else renderResults(); } },
-    text, h("span", { "aria-hidden": "true", text: "×" }))));
+  const filteredOut = base.length - list.length;
+  $("#results-label").textContent = filteredOut
+    ? `Showing ${list.length} of ${base.length}`
+    : `${list.length} ${list.length === 1 ? "item" : "items"} waiting to be collected`;
 
-  const grid = $("#results");
+  const box = $("#results");
   if (!list.length) {
-    grid.replaceChildren(h("div", { class: "panel empty", style: "grid-column:1/-1" },
-      h("h3", { text: "Nothing matches yet" }),
-      h("p", { text: "Report it as lost. Our agents check every new item that's handed in and will alert you the moment it turns up." }),
+    box.replaceChildren(h("div", { class: "empty" },
+      h("h3", { text: base.length ? "No items match those filters" : "Nothing has been handed in yet" }),
+      h("p", { text: "If you've lost something, report it. You'll be told as soon as a matching item is handed in." }),
       h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item")));
     return;
   }
-  grid.replaceChildren(...list.map((it) =>
-    h("button", { type: "button", class: "card", onclick: () => openItem(it), "aria-label": `${it.attributes.title}, found at ${it.zone}, ${ago(it.occurred_at)}` },
-      media(it, "card-media"),
-      h("div", { class: "card-body" },
-        h("span", { class: "card-title", text: it.attributes.title }),
-        h("span", { class: "card-meta", text: `${it.zone} · ${ago(it.occurred_at)}` }),
-        h("span", { class: "card-tags" },
-          h("span", { class: "badge badge-plain", text: label(it.attributes.category) }),
-          it.attributes.color ? h("span", { class: "badge badge-plain", text: label(it.attributes.color) }) : null)))));
+  box.replaceChildren(
+    h("div", { class: "list-head", "aria-hidden": "true" },
+      h("span"), h("span", { text: "Item" }), h("span", { text: "Category" }), h("span", { text: "Found at" }), h("span", { text: "Handed in" })),
+    ...list.map((it) =>
+      h("button", { type: "button", class: "list-row", onclick: () => openItem(it), "aria-label": `${it.attributes.title}, ${it.zone}, ${stamp(it.occurred_at)}` },
+        media(it, "thumb"),
+        h("span", { class: "li-main" },
+          h("span", { class: "li-title", text: it.attributes.title }),
+          h("span", { class: "li-sub", text: `${ref(it.id)} · ${it.description}` })),
+        h("span", { class: "li-cat", text: label(it.attributes.category) }),
+        h("span", { class: "li-zone", text: it.zone }),
+        h("span", { class: "li-date", title: ago(it.occurred_at), text: stamp(it.occurred_at) }))));
 }
 
 function openItem(it) {
   const dlg = $("#item-dialog");
   const a = it.attributes;
   dlg.replaceChildren(
-    media(it, "item-media"),
     h("div", { class: "dialog-body" },
       h("div", { class: "dialog-head" },
-        h("h2", { id: "item-dialog-title", text: a.title }),
+        h("div", {}, h("p", { class: "ref", text: ref(it.id) }), h("h2", { id: "item-dialog-title", text: a.title })),
         h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => dlg.close() }, "×")),
+      it.has_image ? media(it, "item-photo") : null,
       h("p", { text: it.description }),
       h("dl", { class: "facts" },
         h("dt", { text: "Found at" }), h("dd", { text: it.zone }),
-        h("dt", { text: "When" }), h("dd", { text: new Date(it.occurred_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) }),
+        h("dt", { text: "Handed in" }), h("dd", { text: new Date(it.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) }),
         h("dt", { text: "Category" }), h("dd", { text: label(a.category) }),
         a.color ? [h("dt", { text: "Colour" }), h("dd", { text: label(a.color) })] : null,
         a.brand ? [h("dt", { text: "Brand" }), h("dd", { text: a.brand.toUpperCase() })] : null,
-        a.features.length ? [h("dt", { text: "Details" }), h("dd", { text: a.features.join(", ") })] : null),
-      h("div", { class: "callout callout-green" },
-        "To claim it, report it as lost in your own words. If it matches, you'll answer two questions only the owner can answer, then get a pickup code."),
+        a.features.length ? [h("dt", { text: "Marks" }), h("dd", { text: a.features.join(", ") })] : null),
+      h("p", { class: "hint", text: "Think it's yours? Report it as lost and describe it in your own words. If it matches, you'll be asked two questions about it before you can collect it." }),
       h("div", { class: "dialog-actions" },
         h("button", { class: "btn", onclick: () => dlg.close() }, "Close"),
         h("a", { class: "btn btn-primary", href: `#/report?kind=lost&item=${encodeURIComponent(it.id)}`, onclick: () => dlg.close() }, "This is mine"))));
@@ -340,20 +327,16 @@ const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Libra
 const VIEW = { spin: -38, tilt: 58 };
 
 function campusPanel() {
-  return h("section", { class: "panel campus", "aria-labelledby": "campus-title" },
-    h("div", { class: "campus-stage", id: "campus-stage" },
-      h("div", { class: "campus-world", id: "campus-world" }),
-      h("div", { class: "campus-legend", "aria-hidden": "true" },
-        h("span", {}, h("i"), "Height = items found"),
-        h("span", {}, h("i", { class: "lost" }), "Reported lost"),
-        h("span", {}, h("i", { class: "empty-b" }), "No open items")),
-      h("div", { class: "campus-controls" },
-        h("button", { type: "button", class: "btn", onclick: () => setView(VIEW.spin - 45, VIEW.tilt) }, "Rotate"),
-        h("button", { type: "button", class: "btn", onclick: () => setView(-38, 58) }, "Reset view"))),
+  return h("section", { class: "campus", "aria-labelledby": "campus-title" },
+    h("div", { class: "campus-stage", id: "campus-stage" }, h("div", { class: "campus-world", id: "campus-world" })),
     h("div", { class: "campus-side" },
-      h("h2", { id: "campus-title", text: "Where items turn up" }),
-      h("div", { class: "hotspots", id: "hotspots" }),
-      h("p", { class: "campus-foot", text: "Drag the map to rotate. Select a building to filter." })));
+      h("h2", { id: "campus-title", text: "By location" }),
+      h("table", { class: "loc-table" },
+        h("thead", {}, h("tr", {}, h("th", { text: "Place" }), h("th", { text: "Found" }), h("th", { text: "Lost" }))),
+        h("tbody", { id: "hotspots" })),
+      h("p", { class: "campus-foot" },
+        "Block height shows items handed in, orange pins show lost reports. Drag to turn the map, select a block to filter. ",
+        h("button", { type: "button", class: "btn-link", onclick: () => setView(-38, 58) }, "Reset view"))));
 }
 
 function setView(spin, tilt) {
@@ -373,41 +356,33 @@ function drawCampus() {
   const max = Math.max(1, ...zones.map((z) => z.found));
   const ground = h("div", { class: "ground" },
     svg("svg", { viewBox: "0 0 660 520", "aria-hidden": "true" },
-      ...ROADS.filter(([a, b]) => at[a] && at[b]).flatMap(([a, b]) => {
-        const p = { x1: at[a].x + 80, y1: at[a].y + 50, x2: at[b].x + 80, y2: at[b].y + 50 };
-        return [svg("line", { class: "road", ...p }), svg("line", { class: "road-line", ...p })];
-      })));
-  const buildings = zones.map((z) => {
-    const height = 10 + Math.round((z.found / max) * 70);
-    const total = z.found + z.lost;
-    const b = h("button", {
+      ...ROADS.filter(([a, b]) => at[a] && at[b]).map(([a, b]) =>
+        svg("line", { class: "road", x1: at[a].x + 80, y1: at[a].y + 50, x2: at[b].x + 80, y2: at[b].y + 50 }))));
+  const buildings = zones.map((z) =>
+    h("button", {
       type: "button",
       class: `bldg${z.found ? " has-found" : ""}${state.filters.zone === z.name ? " is-active" : ""}`,
-      style: `left:${z.x - 250}px;top:${z.y - 210}px;--h:${height}px`,
+      style: `left:${z.x - 250}px;top:${z.y - 210}px;--h:${8 + Math.round((z.found / max) * 64)}px`,
       "data-zone": z.name,
       "aria-pressed": String(state.filters.zone === z.name),
-      "aria-label": `${z.name}: ${z.found} found, ${z.lost} reported lost`,
+      "aria-label": `${z.name}: ${z.found} handed in, ${z.lost} reported lost`,
       onclick: () => setZone(state.filters.zone === z.name ? "" : z.name),
     },
     h("span", { class: "face s1" }), h("span", { class: "face s2" }), h("span", { class: "face s3" }), h("span", { class: "face s4" }),
-    h("span", { class: "face top" }, h("span", { class: "count", "aria-hidden": "true", text: total ? String(z.found) : "" })),
+    h("span", { class: "face top" }, h("span", { class: "count", "aria-hidden": "true", text: z.found ? String(z.found) : "" })),
     z.lost ? h("span", { class: "pin", "aria-hidden": "true" },
-      h("span", { class: "pin-body" }, h("span", { class: "pin-dot", text: String(z.lost) }), h("span", { class: "pin-stem" }))) : null);
-    return b;
-  });
+      h("span", { class: "pin-body" }, h("span", { class: "pin-dot", text: String(z.lost) }), h("span", { class: "pin-stem" }))) : null));
   const tags = zones.map((z) => h("span", { class: "tag", style: `left:${z.x - 250}px;top:${z.y - 210}px`, "aria-hidden": "true" }, h("span", { text: z.name })));
   world.replaceChildren(ground, ...tags, ...buildings);
   setView(VIEW.spin, VIEW.tilt);
   enableDrag();
 
-  const ranked = [...zones].filter((z) => z.found + z.lost).sort((a, b) => (b.found + b.lost) - (a.found + a.lost));
-  const top = Math.max(1, ...ranked.map((z) => z.found + z.lost));
-  $("#hotspots").replaceChildren(...(ranked.length ? ranked : zones.slice(0, 5)).map((z) =>
-    h("button", { type: "button", "aria-pressed": String(state.filters.zone === z.name), onclick: () => setZone(state.filters.zone === z.name ? "" : z.name) },
-      h("span", { text: z.name }),
-      h("span", { class: "hot-n", title: "Found", text: String(z.found) }),
-      h("span", { class: "hot-l", title: "Lost", text: z.lost ? `+${z.lost}` : "" }),
-      h("span", { class: "hot-bar", "aria-hidden": "true" }, h("i", { style: `width:${((z.found + z.lost) / top) * 100}%` })))));
+  const rows = [...zones].filter((z) => z.found + z.lost).sort((a, b) => (b.found + b.lost) - (a.found + a.lost));
+  $("#hotspots").replaceChildren(...rows.map((z) =>
+    h("tr", { class: state.filters.zone === z.name ? "is-active" : "", "data-zone": z.name },
+      h("td", {}, h("button", { type: "button", class: "btn-link plain", onclick: () => setZone(state.filters.zone === z.name ? "" : z.name) }, z.name)),
+      h("td", { text: String(z.found) }),
+      h("td", { class: z.lost ? "lost-n" : "", text: String(z.lost) }))));
 }
 
 function enableDrag() {
@@ -422,8 +397,7 @@ function enableDrag() {
     stage.classList.add("is-dragging");
   });
   stage.addEventListener("pointermove", (e) => {
-    if (!start) return;
-    setView(start.spin + (e.clientX - start.x) * 0.4, start.tilt - (e.clientY - start.y) * 0.2);
+    if (start) setView(start.spin + (e.clientX - start.x) * 0.4, start.tilt - (e.clientY - start.y) * 0.2);
   });
   const end = () => { start = null; stage.classList.remove("is-dragging"); };
   stage.addEventListener("pointerup", end);
@@ -437,7 +411,7 @@ function setZone(name) {
     b.classList.toggle("is-active", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  for (const b of $$("#hotspots button")) b.setAttribute("aria-pressed", String(b.firstChild.textContent === name));
+  for (const r of $$("#hotspots tr")) r.classList.toggle("is-active", r.dataset.zone === name);
   renderResults();
 }
 
@@ -465,11 +439,11 @@ async function renderReport(params) {
       h("li", { "data-state": i < step ? "done" : i === step ? "current" : "todo", "aria-current": i === step ? "step" : null }, `${i + 1}. ${s}`)));
 
     const kindSwitch = h("div", { class: "kind-switch", role: "radiogroup", "aria-label": "Report type" },
-      [["lost", "I lost something", "We'll search everything handed in"], ["found", "I found something", "We'll find the owner"]].map(([v, t, d]) =>
+      [["lost", "I lost something"], ["found", "I found something"]].map(([v, t]) =>
         h("div", { class: "kind-opt" },
           h("input", { type: "radio", name: "kind", id: `kind-${v}`, value: v, checked: draft.kind === v,
             onchange: () => { draft.kind = v; history.replaceState(null, "", `#/report?kind=${v}`); paint(); } }),
-          h("label", { for: `kind-${v}` }, h("b", { text: t }), h("span", { text: d })))));
+          h("label", { for: `kind-${v}`, text: t }))));
 
     let body;
     if (step === 0) {
@@ -479,7 +453,7 @@ async function renderReport(params) {
         field("description", "Description", h("textarea", { id: "description", required: true, minlength: "10", maxlength: "1000",
           placeholder: isFound ? "e.g. Blue steel water bottle with a dent on the cap" : "e.g. Black HP laptop charger with a braided cable",
           "aria-describedby": "description-hint", oninput: (e) => { draft.description = e.target.value; } }, draft.description),
-        "Colour, brand, size, anything distinctive. Any language is fine: English, తెలుగు, हिन्दी, தமிழ்.", true));
+        "Colour, brand, size, stickers, scratches. English, Telugu, Hindi and Tamil all work.", true));
     } else if (step === 1) {
       body = h("fieldset", {},
         h("legend", { text: isFound ? "Where and when did you find it?" : "Where and when did you lose it?" }),
@@ -502,7 +476,7 @@ async function renderReport(params) {
           oninput: (e) => { draft.secret = e.target.value; } }, draft.secret),
           h("span", { class: "secret-note" },
             svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" })),
-            "Never shown publicly. Our Verifier agent uses it to ask claimants questions, so only the real owner can collect it."), true) : null,
+            "This is never shown on the site. Anyone claiming the item is asked about it, so only the owner can collect."), true) : null,
         h("h3", { class: "label", text: "Check your report" }),
         h("dl", { class: "review" },
           reviewRow("Type", isFound ? "Found item" : "Lost item", null),
@@ -516,7 +490,7 @@ async function renderReport(params) {
     const back = step > 0 ? h("button", { type: "button", class: "btn", onclick: () => { step -= 1; paint(); } }, "Back") : h("a", { class: "btn", href: "#/" }, "Cancel");
     const next = h("button", { type: "submit", class: "btn btn-primary", id: "next" },
       h("span", { class: "spinner", "aria-hidden": "true" }),
-      h("span", { text: step < 2 ? "Continue" : isFound ? "Submit found item" : "Submit and start search" }));
+      h("span", { text: step < 2 ? "Continue" : "Submit report" }));
 
     const form = h("form", { novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
@@ -528,15 +502,15 @@ async function renderReport(params) {
     root.replaceChildren(
       h("div", { class: "page-head" }, h("div", {},
         h("h1", { text: isFound ? "Report a found item" : "Report a lost item" }),
-        h("p", { text: "Takes about a minute. You'll get a private tracking code for your case." }))),
+        h("p", { text: "You'll get a tracking code to follow up on this report." }))),
       step === 0 ? kindSwitch : null,
       stepsEl,
       h("div", { class: "panel panel-pad" }, form));
-    $("input:not([type=radio]), textarea, select", form)?.focus({ preventScroll: true });
+    $("textarea, select, input:not([type=radio]):not([type=file])", form)?.focus({ preventScroll: true });
   }
 
   function reviewRow(name, value, goTo) {
-    return [h("dt", { text: name }), h("dd", { text: value || "—" }),
+    return [h("dt", { text: name }), h("dd", { text: value || "Not given" }),
       goTo === null ? h("span") : h("button", { type: "button", class: "btn-link", onclick: () => { step = goTo; paint(); } }, "Edit")];
   }
 
@@ -558,7 +532,7 @@ function photoPicker(draft) {
       : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M4 7h3l2-3h6l2 3h3v13H4z" }), svg("circle", { cx: 12, cy: 13, r: 3.5 })));
   const text = h("div", { class: "drop-text" },
     h("b", { text: draft.file ? "Photo added" : "Add a photo" }),
-    h("span", { text: draft.file ? `${draft.file.name} · tap to change` : "Optional, but it helps the AI match it. JPEG, PNG or WebP." }));
+    h("span", { text: draft.file ? `${draft.file.name} (select to change)` : "Optional. A clear photo makes a match more likely." }));
   const input = h("input", { type: "file", id: "photo", accept: "image/jpeg,image/png,image/webp", "aria-label": "Photo of the item (optional)",
     onchange: async (e) => {
       const file = e.target.files[0];
@@ -624,24 +598,16 @@ async function submit(draft, button, error) {
   if (draft.kind === "found") data.set("private_details", draft.secret.trim());
   if (draft.file) data.set("image", draft.file);
 
-  const panel = button.closest(".panel");
-  const steps = [
-    ["Intake agent", draft.file ? "reading your photo and description" : "reading your description"],
-    ["Matcher agent", `comparing with every ${draft.kind === "lost" ? "found" : "lost"} report`],
-    ["Detective agent", "double-checking the closest candidates"],
-  ];
-  const working = h("div", { class: "working", role: "status", "aria-live": "polite" },
-    h("h2", { text: "Working on it…" }),
-    h("ol", { class: "stack" }, steps.map(([who, what], i) =>
-      h("li", { style: `animation-delay:${i * 1.6}s` }, h("span", { class: "ring", "aria-hidden": "true" }), h("span", {}, h("b", { text: who }), ` ${what}`)))));
-  const original = [...panel.childNodes];
-  panel.replaceChildren(working);
+  const status = h("p", { class: "hint", role: "status", text: `Checking it against every open ${draft.kind === "lost" ? "found" : "lost"} report. This usually takes under 10 seconds.` });
+  button.closest(".form-nav").after(status);
+  button.lastChild.textContent = "Submitting…";
   try {
     const res = await api("/api/reports", { method: "POST", body: data });
     saveCase({ id: res.report.id, token: res.tracking_code, kind: res.report.kind, title: res.report.attributes.title, created: res.report.created_at });
     location.hash = `#/case/${res.report.id}?new=1`;
   } catch (err) {
-    panel.replaceChildren(...original);
+    status.remove();
+    button.lastChild.textContent = "Submit report";
     busy(button, false);
     error.textContent = err.message;
     error.hidden = false;
@@ -719,10 +685,9 @@ function paintCase(id, saved, data, isNew) {
   const head = h("div", { class: "case-head" },
     media(r, "thumb"),
     h("div", {},
-      h("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
-        h("h1", { text: r.attributes.title }),
-        h("span", { class: `badge ${isLost ? "badge-lost" : "badge-brand"}`, text: isLost ? "Lost" : "Found" })),
-      h("p", { class: "meta", text: `${isLost ? "Lost" : "Found"} at ${r.zone} · reported ${ago(r.created_at)} by ${data.contact_name}` })));
+      h("p", { class: "ref", text: `${isLost ? "Lost item" : "Found item"} · ${ref(r.id)}` }),
+      h("h1", { text: r.attributes.title }),
+      h("p", { class: "meta", text: `${r.zone} · reported ${stamp(r.created_at)} by ${data.contact_name}` })));
 
   const progress = h("ol", { class: "panel progress", "aria-label": "Case progress" },
     STAGES[r.kind].map((s, i) => h("li", { "data-state": i < stage || stage === 3 ? "done" : i === stage ? "current" : "todo",
@@ -730,14 +695,14 @@ function paintCase(id, saved, data, isNew) {
 
   const pickup = verified ? h("section", { class: "pickup", "aria-labelledby": "pickup-title" },
     h("div", {},
-      h("h2", { id: "pickup-title", text: "Verified — ready to collect" }),
-      h("p", { text: `Collect it at ${verified.handover_location}. Show this code to the finder.` })),
+      h("h2", { id: "pickup-title", text: "Ready to collect" }),
+      h("p", { text: `Go to ${verified.handover_location} and show this code.` })),
     h("code", { text: verified.pickup_code })) : null;
 
   const newNote = isNew ? h("div", { class: "callout", style: "margin-bottom:20px" },
     h("div", {},
-      h("b", { text: "Save your tracking code. " }),
-      "It's stored on this device. Use it to open this case anywhere else. Don't share it publicly.")) : null;
+      h("b", { text: "Report submitted. " }),
+      "Copy the tracking code on the right if you want to check this from another phone or laptop.")) : null;
 
   const matchesPanel = h("section", { class: "panel", "aria-labelledby": "matches-title" },
     h("h2", { class: "panel-title", id: "matches-title" },
@@ -748,8 +713,8 @@ function paintCase(id, saved, data, isNew) {
       : h("div", { class: "empty" },
           h("h3", { text: isLost ? "No match yet" : "No owner yet" }),
           h("p", { text: isLost
-            ? "The agents re-check every time something is handed in. This page updates on its own."
-            : "We'll alert the owner as soon as they report it. This page updates on its own." })));
+            ? "Every item handed in from now on is checked against your report. This page refreshes by itself."
+            : "When the owner reports it lost, they'll show up here. This page refreshes by itself." })));
 
   const updates = h("section", { class: "panel", "aria-labelledby": "updates-title" },
     h("h2", { class: "panel-title", id: "updates-title", text: "Updates" }),
@@ -758,7 +723,7 @@ function paintCase(id, saved, data, isNew) {
       : h("p", { class: "empty", style: "padding:20px", text: "No updates yet." }));
 
   const activity = h("section", { class: "panel", "aria-labelledby": "activity-title" },
-    h("h2", { class: "panel-title", id: "activity-title" }, "Agent activity", h("span", { class: "muted", text: `${data.trace.length} steps` })),
+    h("h2", { class: "panel-title", id: "activity-title" }, "Processing log", h("span", { class: "muted", text: `${data.trace.length} steps` })),
     h("ol", { class: "activity" }, data.trace.map((e) =>
       h("li", { class: e.agent === "Coordinator agent" ? "" : "is-ai" },
         h("div", {},
@@ -769,7 +734,7 @@ function paintCase(id, saved, data, isNew) {
   const codePanel = h("section", { class: "panel panel-pad stack", "aria-labelledby": "code-title" },
     h("h2", { id: "code-title", class: "label", text: "Tracking code" }),
     h("div", { class: "code-row" }, h("code", { text: fullCode }), h("button", { class: "btn btn-sm", onclick: () => copy(fullCode) }, "Copy")),
-    h("p", { class: "hint", text: "Anyone with this code can manage the case." }));
+    h("p", { class: "hint", text: "Keep it private. Anyone with it can act on this report." }));
 
   view.replaceChildren(h("div", { class: "wrap page case-page" },
     h("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, h("a", { href: "#/reports", text: "My reports" }), h("span", { text: "/" }), h("span", { text: "Case" })),
@@ -819,11 +784,11 @@ function matchRow(m, id, saved, isLost) {
         h("div", { class: "score" }, h("b", { text: `${pct(m.score)}%` }), h("span", { text: "match" }))),
       m.reasons.length ? h("ul", { class: "reasons", "aria-label": "Why it matched" }, m.reasons.map((r) => h("li", { text: r }))) : null,
       m.detective ? h("div", { class: "note" },
-        h("div", { class: "note-head" }, "Detective agent",
+        h("div", { class: "note-head" }, "Second check",
           h("span", { class: `badge ${VERDICT[m.detective.verdict][1]}`, text: `${VERDICT[m.detective.verdict][0]} · ${pct(m.detective.confidence)}%` })),
         h("p", { text: m.detective.rationale })) : null,
       h("details", { class: "details" },
-        h("summary", { text: "Score breakdown" }),
+        h("summary", { text: "How the score was worked out" }),
         h("div", { class: "bars" }, SIGNALS.filter(([k]) => m.breakdown[k] != null).map(([k, name]) => [
           h("span", { text: name }),
           h("span", { class: "bar", role: "img", "aria-label": `${name}: ${pct(m.breakdown[k])}%` }, h("i", { style: `width:${pct(m.breakdown[k])}%` })),
@@ -943,14 +908,14 @@ function renderAbout() {
     ["Coordinator", "Runs the pipeline, issues a one-time pickup code and closes the case on handover.", "Cloud Run"],
   ];
   view.replaceChildren(h("div", { class: "narrow page" },
-    h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "How it works" }), h("p", { text: "A campus lost and found run by a team of AI agents, with people in control of every handover." }))),
+    h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "How it works" }), h("p", { text: "What happens to a report after you submit it, and who can see what." }))),
     h("div", { class: "prose" },
       h("ol", { class: "how" },
-        h("li", {}, h("div", {}, h("b", { text: "Report it. " }), "Lost or found, with an optional photo, in any language. Finders add one private detail that only the owner would know.")),
-        h("li", {}, h("div", {}, h("b", { text: "The agents search. " }), "Every new report is compared with every open report on campus. The closest candidates get a second look.")),
-        h("li", {}, h("div", {}, h("b", { text: "Prove it's yours. " }), "The owner answers questions based on the finder's private detail. Three wrong attempts lock the claim.")),
-        h("li", {}, h("div", {}, h("b", { text: "Collect it. " }), "A verified owner gets a one-time pickup code. The finder enters it to close the case."))),
-      h("h2", { text: "The agents" }),
+        h("li", {}, h("div", {}, h("b", { text: "Report it. " }), "Say what it is, where and roughly when. Add a photo if you have one. If you're handing something in, add one detail only the owner would know, like what's on the lock screen.")),
+        h("li", {}, h("div", {}, h("b", { text: "It's checked against everything open. " }), "Each report is compared with every open report of the other kind: category, colour, brand, wording, time and how far apart the places are. The closest few are then compared side by side, photos included.")),
+        h("li", {}, h("div", {}, h("b", { text: "Prove it's yours. " }), "The person claiming it answers two questions about the finder's private detail. Three wrong attempts lock the claim.")),
+        h("li", {}, h("div", {}, h("b", { text: "Collect it. " }), "Once verified, the owner gets a six-character pickup code. The finder types it in when handing the item over, and both reports close."))),
+      h("h2", { text: "What each step does" }),
       h("table", { class: "agents-table" },
         h("thead", {}, h("tr", {}, h("th", { text: "Agent" }), h("th", { text: "What it does" }), h("th", { text: "Built with" }))),
         h("tbody", {}, agents.map(([a, b, c]) => h("tr", {}, h("td", {}, h("b", { text: a })), h("td", { text: b }), h("td", { class: "muted", text: c }))))),
@@ -968,7 +933,7 @@ async function init() {
   updateNavCount();
   try {
     state.meta = await api("/api/meta");
-    $("#ai-status").textContent = state.meta.ai_enabled ? "AI agents online · Gemini on Vertex AI" : "AI offline · rule-based matching";
+    $("#ai-status").textContent = state.meta.ai_enabled ? "Matching service: normal" : "Matching service: basic mode";
   } catch { $("#ai-status").textContent = "Status unavailable"; }
   window.addEventListener("hashchange", route);
   route();
