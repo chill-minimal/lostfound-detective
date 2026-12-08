@@ -41,6 +41,7 @@ class GoogleTokenVerifier:
         self._lock = threading.Lock()
 
     def verify(self, token: str) -> User | None:
+        from google.auth.exceptions import GoogleAuthError
         from google.oauth2 import id_token
 
         key = hashlib.sha256(token.encode()).hexdigest()
@@ -50,8 +51,10 @@ class GoogleTokenVerifier:
         if cached and cached[1] > now:
             return cached[0]
         try:
-            info = id_token.verify_oauth2_token(token, self._request, self._client_id, clock_skew_in_seconds=10)
-        except Exception as exc:  # bad signature, wrong audience, expired, network
+            info = id_token.verify_oauth2_token(  # type: ignore[no-untyped-call]
+                token, self._request, self._client_id, clock_skew_in_seconds=10
+            )
+        except (ValueError, GoogleAuthError) as exc:  # bad signature, audience, expiry, or network
             logger.info("Rejected Google ID token: %s", type(exc).__name__)
             return None
         if not info.get("email_verified"):

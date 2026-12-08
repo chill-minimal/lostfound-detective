@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Final, Protocol
 from app.models import Match, Notification, Report, ReportKind, ReportStatus
 
 if TYPE_CHECKING:
+    from google.cloud.firestore import CollectionReference
+
     from app.colleges import College, Member
 
 POOL_LIMIT: Final[int] = 500  # cap on reports scanned per match run
@@ -163,7 +165,7 @@ class FirestoreRepository:
         self._db = firestore.Client(project=project_id or None)
         self._filter = firestore.FieldFilter
 
-    def _col(self, name: str):
+    def _col(self, name: str) -> CollectionReference:
         return self._db.collection(name)
 
     def save_report(self, report: Report) -> None:

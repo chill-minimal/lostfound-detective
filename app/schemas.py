@@ -4,10 +4,21 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from fastapi import UploadFile
 from pydantic import BaseModel, Field
 
 from app.agents.verifier import MAX_ATTEMPTS
-from app.models import AgentEvent, DetectiveNote, Match, MatchStatus, Notification, Report, ReportPublic, ScoreBreakdown
+from app.models import (
+    AgentEvent,
+    DetectiveNote,
+    Match,
+    MatchStatus,
+    Notification,
+    Report,
+    ReportKind,
+    ReportPublic,
+    ScoreBreakdown,
+)
 
 
 class MatchView(BaseModel):
@@ -34,6 +45,21 @@ class MatchView(BaseModel):
             attempts_left=max(0, MAX_ATTEMPTS - match.attempts),
             counterpart=ReportPublic.of(counterpart),
         )
+
+
+class ReportForm(BaseModel):
+    """The multipart form a lost or found report is filed with (the photo travels alongside it)."""
+
+    kind: ReportKind
+    description: str = Field(min_length=10, max_length=1000)
+    zone: str = Field(max_length=40, description="One of the campus zones from /api/meta.")
+    occurred_at: datetime = Field(description="When it was lost or found; within the last 60 days.")
+    contact_name: str = Field(min_length=2, max_length=60)
+    location_detail: str = Field(default="", max_length=120)
+    private_details: str = Field(
+        default="", max_length=500, description="Found items: a detail only the owner would know. Never shown."
+    )
+    image: UploadFile | None = Field(default=None, description="Optional JPEG, PNG or WebP photo, up to 5 MB.")
 
 
 class ReportCreated(BaseModel):

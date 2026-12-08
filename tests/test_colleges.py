@@ -48,7 +48,8 @@ def new_college(client, name="North Campus", code="NORTH1"):
 def test_must_join_a_college_before_filing(app_client):
     assert file(app_client, LOST_CHARGER, "asha").status_code == 403
     me = app_client.post("/api/me/college", headers=auth("asha"), json={"code": DEMO_STUDENT_CODE.lower()}).json()
-    assert me["college"]["code"] == DEMO_STUDENT_CODE and me["role"] == "member"
+    assert me["college"]["code"] == DEMO_STUDENT_CODE
+    assert me["role"] == "member"
     assert file(app_client, LOST_CHARGER, "asha").status_code == 201
 
 
@@ -87,7 +88,8 @@ def test_admin_codes_grant_college_admin_scoped_to_that_college(app_client):
     file(app_client, FOUND_CHARGER, "ravi", hours=1)
 
     me = app_client.get("/api/me", headers=auth("dean")).json()
-    assert me["role"] == "admin" and me["super_admin"] is False
+    assert me["role"] == "admin"
+    assert me["super_admin"] is False
     rows = app_client.get("/api/admin/reports", headers=auth("dean")).json()
     assert [r["college"] for r in rows] == ["North Campus"]
     assert rows[0]["email"] == "asha@example.edu"

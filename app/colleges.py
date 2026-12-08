@@ -13,12 +13,15 @@ import re
 import secrets
 from datetime import datetime
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, Field
 
 from app.auth import User
 from app.models import new_id, utc_now
+
+if TYPE_CHECKING:
+    from app.services.repository import Repository
 
 DEMO_COLLEGE_ID: Final[str] = "col_demo"
 DEMO_STUDENT_CODE: Final[str] = "DEMO2026"
@@ -66,7 +69,7 @@ def college_of(report_college_id: str) -> str:
 
 
 class CollegeService:
-    def __init__(self, repo, super_admins: frozenset[str]) -> None:  # noqa: ANN001 - Repository protocol
+    def __init__(self, repo: Repository, super_admins: frozenset[str]) -> None:
         self.repo = repo
         self.super_admins = super_admins
 

@@ -15,8 +15,10 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Gemini + embeddings + failover | [`app/services/llm.py`](app/services/llm.py) |
 | Security (CSP, rate limit) | [`app/security.py`](app/security.py), Google ID-token checks in [`app/auth.py`](app/auth.py) |
 | Colleges and admin roles | [`app/colleges.py`](app/colleges.py) |
-| Tests (64) | [`tests/`](tests) · run `python -m pytest` |
-| Web client | [`static/app.js`](static/app.js), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
+| HTTP routers | [`app/api/`](app/api): `public.py`, `reports.py`, `account.py`, `admin.py`, with dependencies in `context.py` |
+| Tests (91, 96% branch coverage) | [`tests/`](tests) · run `python -m pytest` (the run fails below 95% coverage) |
+| Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
+| Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
 
 **Try the main flow:** Report an item → *I lost something* → "black HP laptop charger with a braided cable" at *Library* → submit → open the match → *This is mine* → answer "yellow smiley sticker" and "red velcro tie" → you get a pickup code.
 
@@ -96,28 +98,30 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 ---
 
 ## Security
-- **Google Sign-In (mandatory in production).** ID tokens from Google Identity Services are verified on the server (signature, audience, issuer, expiry, verified email). Reports belong to the signed-in account, which can open and act on them from any device. Other accounts get 403, and names and emails are never shown publicly.
+- **Google Sign-In (optional, off for judging).** When `GOOGLE_CLIENT_ID` is set, ID tokens from Google Identity Services are verified on the server (signature, audience, issuer, expiry, verified email). Reports belong to the signed-in account, which can open and act on them from any device. Other accounts get 403, and names and emails are never shown publicly.
 - **Secrets never leave the server.** Finders' hidden details, contact data and token hashes are excluded from every response model (`ReportPublic`). Tests check that they don't leak.
 - **Capability tokens.** Tracking codes are 192-bit random values. Only their SHA-256 hash is stored, and comparisons use `hmac.compare_digest`. Codes travel in an `X-Tracking-Code` header, never in URLs.
 - **Authorisation on every action.** Only the owner of the lost report can claim. Only the finder can confirm a handover. Wrong pickup codes are rejected.
 - **Brute-force protection.** Verification locks after 3 failed attempts, and write endpoints are rate limited per client (HTTP 429).
 - **Validated input.** Pydantic limits on every field, a fixed list of campus zones, and a 60-day date window. Uploads are checked by **magic bytes** (JPEG, PNG or WebP only, 5 MB maximum), never by filename.
 - **Prompt-injection hygiene.** Claimant text is passed to Gemini as delimited data. Gemini's output is parsed into a strict schema and confidence is clamped to [0, 1].
-- **Hardened HTTP.** Strict CSP (no inline scripts or styles), HSTS, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, and `Cache-Control: no-store` on the API. The container runs as a non-root user.
-- **XSS-safe client.** The frontend builds the DOM through `textContent` only and never uses `innerHTML` with data.
+- **Hardened HTTP.** Strict CSP: `'self'` only, no inline scripts, and no inline styles unless Google Sign-In is switched on (its button needs them). Also HSTS, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, and `Cache-Control: no-store` on the API. The container runs as a non-root user.
+- **XSS-safe client.** The frontend builds the DOM through `textContent` only. ESLint forbids `innerHTML` and `outerHTML`.
+- **Spoof-resistant rate limiting.** The limiter keys on the address Cloud Run's front end appends to `X-Forwarded-For`, so forged leading entries can't dodge it (tested).
+- **Patched dependencies.** Every dependency is pinned, `pip-audit` runs in CI (0 known vulnerabilities), and Dependabot proposes updates weekly. See [SECURITY.md](SECURITY.md).
 
 ## Accessibility
-- Semantic landmarks (`header`, `nav`, `main`, `section`, `footer`), a skip link, and one `h1` with an ordered heading structure.
+- Semantic landmarks (`aside`, uniquely labelled `nav`s, `main`), a skip link, and one `h1` per screen. Focus moves to it on every route change, and the page title follows.
 - Every input has a `<label>`. Required fields and hints are linked with `aria-describedby`, and errors use `aria-invalid` and `role="alert"`.
-- The report-type tabs follow the WAI-ARIA tabs pattern, including arrow-key navigation.
+- The lost/found switch is a native radio group (arrow keys work), and the three report steps are an ordered list with `aria-current="step"`.
 - Results, case updates and toasts are announced through `aria-live` regions. The verification step uses a native `<dialog>`, which keeps focus inside it.
-- Colour contrast meets WCAG AA, focus rings are visible, the layout is responsive down to 320 px, and `prefers-reduced-motion` is honoured.
+- Text contrast meets WCAG AA (secondary text is at least 4.9:1), focus rings are visible, the layout is responsive down to 320 px, and `prefers-reduced-motion` is honoured.
 
 ## Efficiency
 - Matching is deterministic arithmetic plus a cosine similarity over 256-dimension vectors: there is **no model call per pair**. Gemini runs at intake, for at most 3 Detective reviews in parallel, and at verification.
 - Early rejection of impossible pairs, a capped candidate pool, and a top-5 limit on candidates.
-- Statistics are cached for 15 seconds. Lazy imports keep cold starts and tests fast.
-- Plain HTML, CSS and JS with no framework or build step: about 54 KB uncompressed, served gzip-compressed.
+- Statistics and insights are cached per college for 15 seconds (a thread-safe TTL cache) and cleared on every write. Lazy imports keep cold starts and tests fast.
+- Plain HTML, CSS and native ES modules with no framework: the app logic is served as-is, gzip-compressed. The 3D campus (three.js) is bundled separately and lazy-loaded only on Explore.
 
 ---
 
@@ -126,21 +130,26 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 app/
   agents/        intake.py · matcher.py · detective.py · verifier.py · notifier.py · coordinator.py
   services/      llm.py (Gemini) · repository.py (Firestore/memory) · images.py (Cloud Storage/memory)
-  main.py        FastAPI app factory, routes, wiring
-  security.py    security headers + rate limiter
+  api/           HTTP routers (public, reports, account, admin, web) + context.py: injected dependencies
+  services/      queries.py: read-side queries (board, insights, admin listing)
+  main.py        app factory: wires agents, storage, middleware and routers
+  security.py    CSP + security headers, spoof-resistant rate limiter
   schemas.py     API request/response models
   models.py      domain models
   campus.py      campus zones and distances
-static/          index.html · styles.css · app.js · campus3d.js (built)
-frontend/        campus3d.js source; `npm install && npm run build` bundles it with esbuild
-tests/           pytest suite: agents, API workflow, security, uploads
+static/          index.html · styles.css · campus3d.js (built)
+static/js/       ES modules: core, router, explore, report, case, my-cases, admin, auth, about, main
+frontend/        campus3d.js source (`npm ci && npm run build` bundles it with esbuild)
+tests/           pytest: agents, API workflow, auth, colleges, security, adapters (Firestore/Storage fakes), queries
 ```
 
 ## Run locally
 ```bash
 uv venv --python 3.12 .venv && uv pip install --python .venv -r requirements-dev.txt
 .venv/bin/uvicorn app.main:app --reload --port 8080      # in-memory store, rule-based agents
-.venv/bin/python -m pytest                                # run the test suite
+.venv/bin/python -m pytest                                # tests + coverage gate (95%)
+.venv/bin/ruff check app tests && .venv/bin/mypy           # lint + strict type check
+npm ci && npm run lint                                    # ESLint for the web client
 ```
 To use Gemini locally: `gcloud auth application-default login`, then set `USE_GEMINI=true GOOGLE_CLOUD_PROJECT=<project>`.
 

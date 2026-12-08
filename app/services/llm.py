@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Protocol, TypeVar
+from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
@@ -64,7 +64,7 @@ class GeminiLLM:
 
     def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = (), deep: bool = False) -> T | None:
         types = self._types
-        contents: list = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
+        contents: list[Any] = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
         contents.append(prompt)
         level = types.ThinkingLevel.LOW if deep else types.ThinkingLevel.MINIMAL
         for model in self._models:
@@ -83,7 +83,7 @@ class GeminiLLM:
                 return schema.model_validate_json(response.text or "")
             except (ValidationError, ValueError) as exc:
                 logger.warning("%s returned unusable output: %s", model, exc)
-            except Exception as exc:  # timeout, quota, outage: try the next model
+            except Exception as exc:  # noqa: BLE001 - timeout, quota or outage: fail over to the next model
                 logger.warning("%s call failed (%s: %s)", model, type(exc).__name__, str(exc)[:120])
         return None
 
@@ -99,7 +99,7 @@ class GeminiLLM:
             )
             values = response.embeddings[0].values if response.embeddings else None
             return [round(v, 6) for v in values] if values else None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - matching falls back to keywords without an embedding
             logger.warning("Embedding failed (%s); semantic matching skipped", type(exc).__name__)
             return None
 

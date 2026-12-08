@@ -14,6 +14,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from typing import ClassVar
 
 from app.agents.detective import DetectiveAgent
 from app.agents.intake import IntakeAgent
@@ -109,26 +110,19 @@ class VerifyResult:
     handover_detail: str | None
 
 
+@dataclass(slots=True)
 class Coordinator:
-    name = "Coordinator agent"
+    """Owns the workflow and the agents; the HTTP layer only ever talks to this class."""
 
-    def __init__(
-        self,
-        repo: Repository,
-        images: ImageStore,
-        intake: IntakeAgent,
-        matcher: MatcherAgent,
-        verifier: VerifierAgent,
-        notifier: NotifierAgent,
-        detective: DetectiveAgent,
-    ) -> None:
-        self.repo = repo
-        self.images = images
-        self.intake = intake
-        self.matcher = matcher
-        self.verifier = verifier
-        self.notifier = notifier
-        self.detective = detective
+    name: ClassVar[str] = "Coordinator agent"
+
+    repo: Repository
+    images: ImageStore
+    intake: IntakeAgent
+    matcher: MatcherAgent
+    verifier: VerifierAgent
+    notifier: NotifierAgent
+    detective: DetectiveAgent
 
     # ----------------------------------------------------------------- reports
     def submit_report(

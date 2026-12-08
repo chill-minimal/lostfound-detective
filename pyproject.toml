@@ -1,0 +1,71 @@
+[project]
+name = "lostfound-detective"
+version = "1.1.0"
+description = "Multi-agent lost & found recovery for campuses, on Gemini and Google Cloud."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+
+# ------------------------------------------------------------------ ruff
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["frontend", "static"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",  # pycodestyle, pyflakes
+    "I",            # import order
+    "N",            # naming
+    "UP",           # modern syntax
+    "B",            # bugbear
+    "S",            # bandit security checks
+    "BLE",          # no blind excepts without a reason
+    "ANN",          # type annotations
+    "C4", "C90",    # comprehensions, complexity
+    "SIM", "RET", "PIE", "PTH", "ERA", "T20",
+    "ARG",          # unused arguments
+    "PL",           # pylint
+    "PT",           # pytest style
+    "RUF",
+]
+ignore = [
+    "ANN401",   # Any is used deliberately at SDK boundaries
+    "PLR2004",  # small literal thresholds read better inline with a comment
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107", "ANN", "PLR2004", "ARG", "PLR0913"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 6
+
+# ------------------------------------------------------------------ mypy
+[tool.mypy]
+python_version = "3.12"
+packages = ["app"]
+strict = true
+warn_unreachable = true
+pretty = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["google.*"]
+ignore_missing_imports = true
+
+# ------------------------------------------------------------------ pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=95"
+filterwarnings = ["ignore::DeprecationWarning"]
+log_level = "WARNING"
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]

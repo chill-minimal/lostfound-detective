@@ -26,7 +26,8 @@ def lost_with_match(client):
 def test_meta_stats_and_health(client):
     assert client.get("/api/health").json()["status"] == "ok"
     meta = client.get("/api/meta").json()
-    assert "Library" in meta["zones"] and "wallet" in meta["categories"]
+    assert "Library" in meta["zones"]
+    assert "wallet" in meta["categories"]
     assert client.get("/api/stats").json() == {"lost": 0, "found": 0, "matches": 0, "returned": 0}
 
 
@@ -45,7 +46,8 @@ def test_full_recovery_workflow(client):
         headers={"X-Tracking-Code": code},
         json={"answers": ["a yellow smiley sticker on the brick", "red velcro tie"]},
     ).json()
-    assert verdict["passed"] and len(verdict["pickup_code"]) == 6
+    assert verdict["passed"]
+    assert len(verdict["pickup_code"]) == 6
     assert verdict["handover_zone"] == "Library"
     pending = client.get(f"/api/reports/{created['report']['id']}", headers={"X-Tracking-Code": code}).json()
     assert pending["matches"][0]["pickup_code"] == verdict["pickup_code"]
@@ -111,7 +113,8 @@ def test_claim_locks_after_three_wrong_answers(client):
         verdict = client.post(
             f"/api/matches/{match_id}/verify", headers=headers, json={"answers": ["no idea", "black"]}
         ).json()
-        assert not verdict["passed"] and verdict["attempts_left"] == expected_left
+        assert not verdict["passed"]
+        assert verdict["attempts_left"] == expected_left
     again = client.post(f"/api/matches/{match_id}/verify", headers=headers, json={"answers": ["sticker", "velcro"]})
     assert again.status_code == 409
 
@@ -138,7 +141,8 @@ def test_image_upload_checks_content_not_filename(client):
     real = post_report(client, FOUND_CHARGER, files={"image": ("p.png", PNG, "image/png")}).json()
     assert real["report"]["has_image"]
     image = client.get(f"/api/reports/{real['report']['id']}/image")
-    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/png"
 
 
 def test_board_filters_by_search_and_category(client):
@@ -152,7 +156,8 @@ def test_security_headers_present(client):
     response = client.get("/")
     assert response.status_code == 200
     csp = response.headers["content-security-policy"]
-    assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    assert "default-src 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
     assert response.headers["x-content-type-options"] == "nosniff"
     assert client.get("/api/stats").headers["cache-control"] == "no-store"
 
@@ -180,6 +185,7 @@ def test_insights_counts_open_reports_per_zone(client):
     post_report(client, {**LOST_CHARGER, "zone": "Canteen"}, hours=2)
     data = client.get("/api/insights").json()
     by_zone = {z["name"]: z for z in data["zones"]}
-    assert by_zone["Library"]["found"] == 1 and by_zone["Canteen"]["lost"] == 1
+    assert by_zone["Library"]["found"] == 1
+    assert by_zone["Canteen"]["lost"] == 1
     assert data["categories"]["electronics"] == 2
     assert data["hotspot"] in {"Library", "Canteen"}

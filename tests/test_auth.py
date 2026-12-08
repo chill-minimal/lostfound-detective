@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +17,7 @@ RAVI = User(sub="google-ravi", email="ravi@example.edu", name="Ravi", picture=""
 
 
 class FakeVerifier:
-    tokens = {"token-asha": ASHA, "token-ravi": RAVI}
+    tokens: ClassVar[dict[str, User]] = {"token-asha": ASHA, "token-ravi": RAVI}
 
     def verify(self, token: str) -> User | None:
         return self.tokens.get(token)
@@ -36,12 +37,15 @@ def secured(settings, coordinator):
 
 
 def file(client, data, who=None, hours=2.0):
-    return client.post("/api/reports", data={**data, "occurred_at": hours_ago(hours)}, headers=bearer(who) if who else {})
+    return client.post(
+        "/api/reports", data={**data, "occurred_at": hours_ago(hours)}, headers=bearer(who) if who else {}
+    )
 
 
 def test_meta_advertises_sign_in(secured):
     meta = secured.get("/api/meta").json()
-    assert meta["sign_in_required"] is True and meta["google_client_id"] == "client.apps"
+    assert meta["sign_in_required"] is True
+    assert meta["google_client_id"] == "client.apps"
 
 
 def test_filing_requires_sign_in_when_enabled(secured):
@@ -75,7 +79,9 @@ def test_signed_in_owner_can_claim_and_verify(secured):
     assert secured.post(f"/api/matches/{match_id}/claim", headers=bearer("ravi")).status_code == 403
     assert secured.post(f"/api/matches/{match_id}/claim", headers=bearer("asha")).status_code == 200
     verdict = secured.post(
-        f"/api/matches/{match_id}/verify", headers=bearer("asha"), json={"answers": ["yellow smiley sticker", "red velcro tie"]}
+        f"/api/matches/{match_id}/verify",
+        headers=bearer("asha"),
+        json={"answers": ["yellow smiley sticker", "red velcro tie"]},
     ).json()
     assert verdict["passed"]
 
@@ -91,9 +97,12 @@ def test_anonymous_filing_still_works_when_sign_in_is_off(client):
 
 
 def test_optional_sign_in_links_reports_but_allows_anonymous(settings, coordinator):
-    optional = TestClient(create_app(replace(settings, google_client_id="client.apps"), coordinator, verifier=FakeVerifier()))
+    optional = TestClient(
+        create_app(replace(settings, google_client_id="client.apps"), coordinator, verifier=FakeVerifier())
+    )
     meta = optional.get("/api/meta").json()
-    assert meta["google_client_id"] == "client.apps" and meta["sign_in_required"] is False
+    assert meta["google_client_id"] == "client.apps"
+    assert meta["sign_in_required"] is False
     assert file(optional, LOST_CHARGER).status_code == 201
     mine = file(optional, LOST_CHARGER, who="asha").json()
     assert optional.get(f"/api/reports/{mine['report']['id']}", headers=bearer("asha")).status_code == 200
@@ -101,4 +110,5 @@ def test_optional_sign_in_links_reports_but_allows_anonymous(settings, coordinat
 
 def test_privacy_page_is_served(client):
     response = client.get("/privacy")
-    assert response.status_code == 200 and "Privacy policy" in response.text
+    assert response.status_code == 200
+    assert "Privacy policy" in response.text

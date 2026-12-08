@@ -33,7 +33,8 @@ def test_semantic_similarity_matches_reports_with_no_shared_keywords():
     lost.embedding, found.embedding = SAME, NEAR
     semantic = MatcherAgent(0.0).find_matches(lost, [found])[0]
     assert semantic.score > plain.score
-    assert semantic.breakdown.semantic and semantic.breakdown.semantic > 0.9
+    assert semantic.breakdown.semantic
+    assert semantic.breakdown.semantic > 0.9
     assert any("mean the same thing" in r for r in semantic.reasons)
 
 
@@ -57,7 +58,8 @@ def test_detective_confirmation_is_recorded_and_sees_both_photos():
     )
     photo = (b"\x89PNG", "image/png")
     [reviewed] = DetectiveAgent(llm).review([match], {lost.id: lost, found.id: found}, lambda r: photo)
-    assert reviewed.detective and reviewed.detective.compared_photos
+    assert reviewed.detective
+    assert reviewed.detective.compared_photos
     assert reviewed.detective.rationale == "Same black HP brick."
     assert llm.image_counts == [2]
     assert llm.deep_calls == [True]  # judgement calls get extra reasoning
@@ -107,7 +109,8 @@ def test_coordinator_records_every_agent_with_timings(settings):
     agents = [e.agent for e in result.report.trace]
     assert agents == ["Coordinator agent", "Intake agent", "Matcher agent", "Detective agent", "Notifier agent"]
     assert all(e.duration_ms is not None for e in result.report.trace[1:4])
-    assert result.matches[0].detective and result.matches[0].detective.verdict is Verdict.SAME
+    assert result.matches[0].detective
+    assert result.matches[0].detective.verdict is Verdict.SAME
 
 
 def test_backfill_adds_embeddings_to_older_reports(settings):

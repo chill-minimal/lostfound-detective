@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Final
 
 from app.campus import distance_metres
@@ -30,6 +31,9 @@ MAX_SCORE: Final[float] = 0.99  # never claim certainty: verification decides
 SEMANTIC_FLOOR: Final[float] = 0.80
 SEMANTIC_SPAN: Final[float] = 0.12
 SEMANTIC_SHARE: Final[float] = 0.6  # weight of meaning vs exact keywords in the text signal
+KEYWORD_REASON: Final[float] = 0.3  # keyword overlap worth mentioning to the user
+SEMANTIC_REASON: Final[float] = 0.5
+NEARBY_METRES: Final[float] = 300.0
 
 
 def _same_or_unknown(a: str, b: str) -> float:
@@ -58,6 +62,60 @@ def _words(report: Report) -> set[str]:
     return set(attrs.keywords) | tokens(attrs.title) | tokens(" ".join(attrs.features)) | tokens(report.description)
 
 
+def category_score(a: Category, b: Category) -> float | None:
+    """1 for the same category, 0.3 when one side is unsure ("other"), None when they clash."""
+    if a == b:
+        return 1.0
+    if Category.OTHER in (a, b):
+        return 0.3
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Signals:
+    """Raw evidence for one pair, turned into a score breakdown and human-readable reasons."""
+
+    category: float
+    colour: float
+    brand: float
+    keyword: float
+    semantic: float | None
+    hours: float
+    metres: float
+
+    def breakdown(self) -> ScoreBreakdown:
+        s = self.semantic
+        text = self.keyword if s is None else (1 - SEMANTIC_SHARE) * self.keyword + SEMANTIC_SHARE * s
+        return ScoreBreakdown(
+            category=round(self.category, 3),
+            attributes=round((self.colour + self.brand) / 2, 3),
+            text=round(text, 3),
+            time=round(math.exp(-max(self.hours, 0.0) / TIME_DECAY_HOURS), 3),
+            location=round(math.exp(-self.metres / DISTANCE_DECAY_METRES), 3),
+            semantic=None if s is None else round(s, 3),
+        )
+
+    def reasons(self, lost: Report, found: Report) -> list[str]:
+        attrs = lost.attributes
+        checks = [
+            (self.category == 1.0, f"Same category ({attrs.category.value.replace('_', ' ')})"),
+            (self.colour == 1.0, f"Same colour ({attrs.color})"),
+            (self.brand == 1.0, f"Same brand ({attrs.brand})"),
+            (self.keyword >= KEYWORD_REASON, f"{round(self.keyword * 100)}% of descriptive keywords overlap"),
+            (
+                self.semantic is not None and self.semantic >= SEMANTIC_REASON,
+                f"Descriptions mean the same thing ({round((self.semantic or 0) * 100)}% semantic match)",
+            ),
+            (self.metres < 1, f"Both reported at {lost.zone}"),
+            (
+                1 <= self.metres <= NEARBY_METRES,
+                f"{lost.zone} and {found.zone} are ~{round(self.metres)} m apart",
+            ),
+            (0 <= self.hours <= 24, "Found within a day of being lost"),
+        ]
+        return [text for ok, text in checks if ok]
+
+
 class MatcherAgent:
     name = "Matcher agent"
 
@@ -66,62 +124,26 @@ class MatcherAgent:
 
     def score(self, lost: Report, found: Report) -> tuple[ScoreBreakdown, list[str]] | None:
         """Score one lost/found pair, or None if they cannot be the same item."""
-        cat_lost, cat_found = lost.attributes.category, found.attributes.category
-        if cat_lost == cat_found:
-            category = 1.0
-        elif Category.OTHER in (cat_lost, cat_found):
-            category = 0.3
-        else:
+        category = category_score(lost.attributes.category, found.attributes.category)
+        if category is None:
             return None  # a wallet is never a laptop: skip early
-
         hours = (found.occurred_at - lost.occurred_at).total_seconds() / 3600
         if hours < -CLOCK_SLACK_HOURS:
             return None  # found before it was lost
-        time_score = math.exp(-max(hours, 0.0) / TIME_DECAY_HOURS)
-
-        metres = distance_metres(lost.zone, found.zone)
-        location = math.exp(-metres / DISTANCE_DECAY_METRES)
-
-        colour = _same_or_unknown(lost.attributes.color, found.attributes.color)
-        brand = _same_or_unknown(lost.attributes.brand, found.attributes.brand)
-        attributes = (colour + brand) / 2
-        keyword = overlap(_words(lost), _words(found))
-        semantic = semantic_score(lost.embedding, found.embedding)
-        text = keyword if semantic is None else (1 - SEMANTIC_SHARE) * keyword + SEMANTIC_SHARE * semantic
-
-        reasons: list[str] = []
-        if category == 1.0:
-            reasons.append(f"Same category ({cat_lost.value.replace('_', ' ')})")
-        if colour == 1.0:
-            reasons.append(f"Same colour ({lost.attributes.color})")
-        if brand == 1.0:
-            reasons.append(f"Same brand ({lost.attributes.brand})")
-        if keyword >= 0.3:
-            reasons.append(f"{round(keyword * 100)}% of descriptive keywords overlap")
-        if semantic is not None and semantic >= 0.5:
-            reasons.append(f"Descriptions mean the same thing ({round(semantic * 100)}% semantic match)")
-        if metres < 1:
-            reasons.append(f"Both reported at {lost.zone}")
-        elif metres <= 300:
-            reasons.append(f"{lost.zone} and {found.zone} are ~{round(metres)} m apart")
-        if 0 <= hours <= 24:
-            reasons.append("Found within a day of being lost")
-
-        return (
-            ScoreBreakdown(
-                category=round(category, 3),
-                attributes=round(attributes, 3),
-                text=round(text, 3),
-                time=round(time_score, 3),
-                location=round(location, 3),
-                semantic=None if semantic is None else round(semantic, 3),
-            ),
-            reasons,
+        signals = _Signals(
+            category=category,
+            colour=_same_or_unknown(lost.attributes.color, found.attributes.color),
+            brand=_same_or_unknown(lost.attributes.brand, found.attributes.brand),
+            keyword=overlap(_words(lost), _words(found)),
+            semantic=semantic_score(lost.embedding, found.embedding),
+            hours=hours,
+            metres=distance_metres(lost.zone, found.zone),
         )
+        return signals.breakdown(), signals.reasons(lost, found)
 
     @staticmethod
     def total(breakdown: ScoreBreakdown) -> float:
-        raw = sum(getattr(breakdown, key) * w for key, w in WEIGHTS.items())
+        raw = sum(float(getattr(breakdown, key)) * w for key, w in WEIGHTS.items())
         return round(min(raw, MAX_SCORE), 3)
 
     def find_matches(self, report: Report, pool: Iterable[Report]) -> list[Match]:

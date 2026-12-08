@@ -14,22 +14,22 @@ SIGNATURES: Final[tuple[tuple[bytes, str], ...]] = (
 )
 
 
-class ImageRejected(ValueError):
+class ImageRejectedError(ValueError):
     """Raised when an upload is not an acceptable image."""
 
 
 def detect_image_type(data: bytes, max_bytes: int) -> str:
-    """Return the MIME type of a JPEG/PNG/WebP image or raise ImageRejected."""
+    """Return the MIME type of a JPEG/PNG/WebP image or raise ImageRejectedError."""
     if not data:
-        raise ImageRejected("The image is empty.")
+        raise ImageRejectedError("The image is empty.")
     if len(data) > max_bytes:
-        raise ImageRejected(f"Images must be under {max_bytes // (1024 * 1024)} MB.")
+        raise ImageRejectedError(f"Images must be under {max_bytes // (1024 * 1024)} MB.")
     for signature, mime in SIGNATURES:
         if data.startswith(signature):
             return mime
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    raise ImageRejected("Only JPEG, PNG or WebP images are accepted.")
+    raise ImageRejectedError("Only JPEG, PNG or WebP images are accepted.")
 
 
 class ImageStore(Protocol):

@@ -44,11 +44,15 @@ def test_intake_uses_gemini_output_translates_and_embeds():
     )
     outcome = IntakeAgent(llm).analyse(ReportKind.FOUND, "black hp charger", image=b"x", mime_type="image/png")
     attrs = outcome.attributes
-    assert attrs.title == "HP charger" and attrs.brand == "hp" and attrs.color == "black"
-    assert "adapter" in attrs.keywords and "charger" in attrs.keywords
+    assert attrs.title == "HP charger"
+    assert attrs.brand == "hp"
+    assert attrs.color == "black"
+    assert "adapter" in attrs.keywords
+    assert "charger" in attrs.keywords
     assert outcome.embedding == [1.0, 0.0]
     assert llm.image_counts == [1]
-    assert "photo" in outcome.note and "Translated from Telugu" in outcome.note
+    assert "photo" in outcome.note
+    assert "Translated from Telugu" in outcome.note
 
 
 def test_intake_falls_back_when_gemini_fails():
@@ -63,9 +67,11 @@ def test_verifier_fallback_questions_and_keyword_grading():
     report = found_report()
     assert verifier.questions_for(report) == FALLBACK_QUESTIONS
     passed, confidence, _ = verifier.grade(report, FALLBACK_QUESTIONS, ["yellow smiley sticker", "red velcro tie"])
-    assert passed and confidence >= 0.7
+    assert passed
+    assert confidence >= 0.7
     failed, low, _ = verifier.grade(report, FALLBACK_QUESTIONS, ["it is black", "made by hp"])
-    assert not failed and low < 0.7
+    assert not failed
+    assert low < 0.7
 
 
 def test_verifier_accepts_non_english_answers_for_ai_grading():
@@ -76,7 +82,9 @@ def test_verifier_accepts_non_english_answers_for_ai_grading():
 
 def test_verifier_rejects_empty_answers():
     passed, confidence, feedback = VerifierAgent(None).grade(found_report(), ["q"], ["  "])
-    assert not passed and confidence == 0 and "empty" in feedback
+    assert not passed
+    assert confidence == 0
+    assert "empty" in feedback
 
 
 def test_verifier_uses_gemini_questions_and_grade_without_leaking_secret():
@@ -91,7 +99,8 @@ def test_verifier_uses_gemini_questions_and_grade_without_leaking_secret():
     questions = verifier.questions_for(report)
     assert questions[0] == "What is stuck on the brick?"
     passed, confidence, feedback = verifier.grade(report, questions, ["a smiley", "velcro"])
-    assert passed and confidence == 0.92
+    assert passed
+    assert confidence == 0.92
     assert "smiley" not in feedback
 
 

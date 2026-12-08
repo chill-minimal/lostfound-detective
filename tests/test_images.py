@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.images import ImageRejected, InMemoryImageStore, detect_image_type
+from app.services.images import ImageRejectedError, InMemoryImageStore, detect_image_type
 
 
 @pytest.mark.parametrize(
@@ -17,12 +17,12 @@ def test_detects_supported_images(data, mime):
 
 @pytest.mark.parametrize("data", [b"", b"GIF89a....", b"%PDF-1.7"])
 def test_rejects_unsupported_or_empty(data):
-    with pytest.raises(ImageRejected):
+    with pytest.raises(ImageRejectedError):
         detect_image_type(data, 1024)
 
 
 def test_rejects_oversized():
-    with pytest.raises(ImageRejected, match="under"):
+    with pytest.raises(ImageRejectedError, match="under"):
         detect_image_type(b"\xff\xd8\xff" + b"0" * 2000, 1024)
 
 

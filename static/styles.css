@@ -11,7 +11,7 @@
   --fg: #f4f4f2;
   --fg-2: #d0d0cc;
   --muted: #9a9a95;
-  --faint: #6f6f6b;
+  --faint: #8e8e89; /* 4.9:1 on surfaces: WCAG AA for small text */
   --gold: #f2c14e;
   --gold-ink: #1a1405;
   --green: #4ade80;
