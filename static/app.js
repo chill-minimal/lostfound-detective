@@ -160,6 +160,8 @@ const ROUTES = [
 
 async function route() {
   clearInterval(state.poll);
+  state.campus?.destroy();
+  state.campus = null;
   const [path, query = ""] = (location.hash || "#/").split("?");
   const params = new URLSearchParams(query);
   const found = ROUTES.find(([re]) => re.test(path)) || ROUTES[0];
@@ -186,17 +188,11 @@ const stamp = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", m
 
 async function renderBrowse() {
   view.replaceChildren(
-    h("div", { class: "wrap page" },
-      h("div", { class: "page-head" },
-        h("div", {},
-          h("h1", { text: "Found items" }),
-          h("p", { id: "browse-sub", text: "Things handed in around campus that haven't been collected yet." })),
-        h("div", { class: "head-actions" },
-          h("a", { class: "btn", href: "#/report?kind=found" }, "Hand in an item"),
-          h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item"))),
-      campusPanel(),
+    heroSection(),
+    h("div", { class: "wrap" },
       h("section", { class: "inventory", "aria-labelledby": "inv-title" },
-        h("h2", { id: "inv-title", class: "sr-only", text: "Item list" }),
+        h("h2", { id: "inv-title", class: "section-title", text: "Waiting to be collected" }),
+        h("div", { class: "loc-strip", id: "hotspots", role: "group", "aria-label": "Filter by location" }),
         h("form", { class: "toolbar", role: "search", onsubmit: (e) => e.preventDefault() },
           h("div", { class: "search" },
             svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7 }), svg("path", { d: "m20 20-3.5-3.5" })),
@@ -222,7 +218,10 @@ async function renderBrowse() {
     api("/api/insights").catch(() => null),
   ]);
   if (stats) {
-    $("#browse-sub").textContent = `${stats.found} handed in so far, ${stats.returned} back with their owners, ${stats.lost} reported lost.`;
+    $("#browse-sub").replaceChildren(
+      h("span", { class: "stat" }, h("b", { text: String(stats.found) }), " handed in"),
+      h("span", { class: "stat" }, h("b", { text: String(stats.returned) }), " returned"),
+      h("span", { class: "stat" }, h("b", { text: String(stats.lost) }), " reported lost"));
   }
   if (!items) {
     $("#results-label").textContent = "";
@@ -324,95 +323,54 @@ const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Libra
   ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
   ["Canteen", "Auditorium"], ["Auditorium", "Parking"], ["Parking", "Main Gate"], ["Main Gate", "Bus Stop"],
   ["Labs Block", "Sports Ground"], ["Sports Ground", "Girls Hostel"], ["Academic Block B", "Boys Hostel"]];
-const VIEW = { spin: -38, tilt: 58 };
 
-function campusPanel() {
-  return h("section", { class: "campus", "aria-labelledby": "campus-title" },
-    h("div", { class: "campus-stage", id: "campus-stage" }, h("div", { class: "campus-world", id: "campus-world" })),
-    h("div", { class: "campus-side" },
-      h("h2", { id: "campus-title", text: "By location" }),
-      h("table", { class: "loc-table" },
-        h("thead", {}, h("tr", {}, h("th", { text: "Place" }), h("th", { text: "Found" }), h("th", { text: "Lost" }))),
-        h("tbody", { id: "hotspots" })),
-      h("p", { class: "campus-foot" },
-        "Block height shows items handed in, orange pins show lost reports. Drag to turn the map, select a block to filter. ",
-        h("button", { type: "button", class: "btn-link", onclick: () => setView(-38, 58) }, "Reset view"))));
+function heroSection() {
+  return h("section", { class: "hero3d", "aria-labelledby": "page-title" },
+    h("div", { class: "c3d", id: "c3d" }),
+    h("div", { class: "wrap hero-overlay" },
+      h("div", { class: "hero-copy" },
+        h("p", { class: "eyebrow", text: "Campus lost property" }),
+        h("h1", { id: "page-title", text: "Found items" }),
+        h("p", { class: "hero-sub", id: "browse-sub", text: "Things handed in around campus that haven't been collected yet." }),
+        h("div", { class: "head-actions" },
+          h("a", { class: "btn btn-primary btn-lg", href: "#/report?kind=lost" }, "Report a lost item"),
+          h("a", { class: "btn btn-lg", href: "#/report?kind=found" }, "Hand in an item")),
+        h("p", { class: "hero-hint", text: "Taller blocks hold more items, pins are lost reports. Drag to turn, select a block to filter." }))));
 }
 
-function setView(spin, tilt) {
-  VIEW.spin = spin;
-  VIEW.tilt = Math.max(35, Math.min(70, tilt));
-  const stage = $("#campus-stage");
-  if (!stage) return;
-  stage.style.setProperty("--spin", `${VIEW.spin}deg`);
-  stage.style.setProperty("--tilt", `${VIEW.tilt}deg`);
-}
-
-function drawCampus() {
-  const world = $("#campus-world");
-  if (!world || !state.insights) return;
+async function drawCampus() {
+  if (!state.insights) return;
   const zones = state.insights.zones;
-  const at = Object.fromEntries(zones.map((z) => [z.name, z]));
-  const max = Math.max(1, ...zones.map((z) => z.found));
-  const ground = h("div", { class: "ground" },
-    svg("svg", { viewBox: "0 0 660 520", "aria-hidden": "true" },
-      ...ROADS.filter(([a, b]) => at[a] && at[b]).map(([a, b]) =>
-        svg("line", { class: "road", x1: at[a].x + 80, y1: at[a].y + 50, x2: at[b].x + 80, y2: at[b].y + 50 }))));
-  const buildings = zones.map((z) =>
-    h("button", {
-      type: "button",
-      class: `bldg${z.found ? " has-found" : ""}${state.filters.zone === z.name ? " is-active" : ""}`,
-      style: `left:${z.x - 250}px;top:${z.y - 210}px;--h:${8 + Math.round((z.found / max) * 64)}px`,
-      "data-zone": z.name,
-      "aria-pressed": String(state.filters.zone === z.name),
-      "aria-label": `${z.name}: ${z.found} handed in, ${z.lost} reported lost`,
-      onclick: () => setZone(state.filters.zone === z.name ? "" : z.name),
-    },
-    h("span", { class: "face s1" }), h("span", { class: "face s2" }), h("span", { class: "face s3" }), h("span", { class: "face s4" }),
-    h("span", { class: "face top" }, h("span", { class: "count", "aria-hidden": "true", text: z.found ? String(z.found) : "" })),
-    z.lost ? h("span", { class: "pin", "aria-hidden": "true" },
-      h("span", { class: "pin-body" }, h("span", { class: "pin-dot", text: String(z.lost) }), h("span", { class: "pin-stem" }))) : null));
-  const tags = zones.map((z) => h("span", { class: "tag", style: `left:${z.x - 250}px;top:${z.y - 210}px`, "aria-hidden": "true" }, h("span", { text: z.name })));
-  world.replaceChildren(ground, ...tags, ...buildings);
-  setView(VIEW.spin, VIEW.tilt);
-  enableDrag();
-
   const rows = [...zones].filter((z) => z.found + z.lost).sort((a, b) => (b.found + b.lost) - (a.found + a.lost));
   $("#hotspots").replaceChildren(...rows.map((z) =>
-    h("tr", { class: state.filters.zone === z.name ? "is-active" : "", "data-zone": z.name },
-      h("td", {}, h("button", { type: "button", class: "btn-link plain", onclick: () => setZone(state.filters.zone === z.name ? "" : z.name) }, z.name)),
-      h("td", { text: String(z.found) }),
-      h("td", { class: z.lost ? "lost-n" : "", text: String(z.lost) }))));
-}
+    h("button", { type: "button", class: "loc-chip", "data-zone": z.name, "aria-pressed": String(state.filters.zone === z.name),
+      onclick: () => setZone(state.filters.zone === z.name ? "" : z.name) },
+    h("span", { text: z.name }),
+    h("b", { text: String(z.found) }),
+    z.lost ? h("i", { text: `${z.lost} lost` }) : null)));
 
-function enableDrag() {
-  const stage = $("#campus-stage");
-  if (!stage || stage.dataset.drag) return;
-  stage.dataset.drag = "1";
-  let start = null;
-  stage.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button")) return;
-    start = { x: e.clientX, y: e.clientY, spin: VIEW.spin, tilt: VIEW.tilt };
-    stage.setPointerCapture(e.pointerId);
-    stage.classList.add("is-dragging");
-  });
-  stage.addEventListener("pointermove", (e) => {
-    if (start) setView(start.spin + (e.clientX - start.x) * 0.4, start.tilt - (e.clientY - start.y) * 0.2);
-  });
-  const end = () => { start = null; stage.classList.remove("is-dragging"); };
-  stage.addEventListener("pointerup", end);
-  stage.addEventListener("pointercancel", end);
-}
-
-function setZone(name) {
-  state.filters.zone = name;
-  for (const b of $$(".bldg")) {
-    const on = b.dataset.zone === name;
-    b.classList.toggle("is-active", on);
-    b.setAttribute("aria-pressed", String(on));
+  const host = $("#c3d");
+  if (!host) return;
+  try {
+    if (!state.campus) {
+      const { createCampus } = await import("./campus3d.js?v=13");
+      if (!$("#c3d")) return; // navigated away while loading
+      state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => setZone(name, true) });
+    }
+    state.campus.update(zones);
+    state.campus.setActive(state.filters.zone);
+    host.classList.add("is-ready");
+  } catch {
+    host.classList.add("is-unavailable"); // no WebGL: the location table still works
   }
-  for (const r of $$("#hotspots tr")) r.classList.toggle("is-active", r.dataset.zone === name);
+}
+
+function setZone(name, scroll = false) {
+  state.filters.zone = name;
+  state.campus?.setActive(name);
+  for (const chip of $$("#hotspots .loc-chip")) chip.setAttribute("aria-pressed", String(chip.dataset.zone === name));
   renderResults();
+  if (name && scroll) $("#inv-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ------------------------------------------------------------------ report

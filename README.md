@@ -40,7 +40,7 @@ flowchart LR
 A private **tracking code** (`report_id.secret`) lets either person reopen their case from any device. No account is needed. Open cases **refresh themselves** every 15 seconds, and a toast announces any update.
 
 ### The app
-- **Found items:** an interactive **3D isometric campus** where each building's height is the number of items found there and orange pins mark lost reports. Drag to rotate and select a building to filter. Next to it is a filterable, searchable grid with live counts.
+- **Found items:** a full-width **WebGL campus** (three.js) behind the page title. Each block's height is the number of items handed in there and coral pins mark lost reports. It has soft shadows and damped orbit controls, renders only while on screen, and respects reduced motion. Select a block or a location chip to filter the inventory list (reference number, item, category, location, date).
 - **Report:** a focused 3-step flow (item → where & when → your details) with a review step. Photos are resized in the browser before upload.
 - **Case:** a status tracker (Reported → Match found → Verified → Returned), match cards with reasons, the Detective's note and a score breakdown, the claim and handover actions, a persistent pickup code for the verified owner, updates and the agent activity log. It refreshes itself every 15 seconds.
 - **My reports:** every case filed from this device, with live status. Any case can also be opened with its tracking code.
@@ -106,7 +106,8 @@ app/
   schemas.py     API request/response models
   models.py      domain models
   campus.py      campus zones and distances
-static/          index.html · styles.css · app.js
+static/          index.html · styles.css · app.js · campus3d.js (built)
+frontend/        campus3d.js source; `npm install && npm run build` bundles it with esbuild
 tests/           pytest suite: agents, API workflow, security, uploads
 ```
 
