@@ -29,71 +29,8 @@ export const VERDICT = {
  */
 export function matchRow(m, id, saved, isLost) {
   const c = m.counterpart;
-  /** @type {HTMLElement[]} */
-  const actions = [];
-  if (isLost && (m.status === "proposed" || m.status === "verifying")) {
-    actions.push(
-      h(
-        "button",
-        {
-          class: "btn btn-primary",
-          onclick: (/** @type {import("./types.js").UiEvent} */ e) => startClaim(m, id, saved, e.currentTarget),
-        },
-        "This is mine",
-      ),
-      h("span", { class: "hint", text: `${m.attempts_left} ${m.attempts_left === 1 ? "attempt" : "attempts"} left` }),
-    );
-  } else if (!isLost && m.status === "verified") {
-    const input = h("input", {
-      id: `code-${m.id}`,
-      required: true,
-      minlength: "6",
-      maxlength: "6",
-      autocomplete: "off",
-      placeholder: "ABC123",
-    });
-    actions.push(
-      h(
-        "form",
-        {
-          class: "handover",
-          onsubmit: async (/** @type {import("./types.js").UiEvent} */ e) => {
-            e.preventDefault();
-            const btn = e.currentTarget.querySelector("button");
-            busy(btn, true);
-            try {
-              await api(`/api/matches/${encodeURIComponent(m.id)}/handover`, {
-                method: "POST",
-                token: saved.token,
-                json: { pickup_code: input.value.trim() },
-              });
-              toast("Handover confirmed. Thank you!");
-              renderCase(id);
-            } catch (err) {
-              toast(errorMessage(err));
-              busy(btn, false);
-            }
-          },
-        },
-        h("div", { class: "field" }, h("label", { for: input.id, text: "Owner's pickup code" }), input),
-        h(
-          "button",
-          { class: "btn btn-primary" },
-          h("span", { class: "spinner", "aria-hidden": "true" }),
-          h("span", { text: "Confirm handover" }),
-        ),
-      ),
-    );
-  } else if (!isLost && (m.status === "proposed" || m.status === "verifying")) {
-    actions.push(h("span", { class: "hint", text: "Waiting for the owner to verify." }));
-  }
-  const statusBadge = /** @type {Record<string, [string, string]>} */ ({
-    verified: ["Verified", "badge-green"],
-    returned: ["Returned", "badge-green"],
-    locked: ["Locked", "badge-red"],
-    verifying: ["Verifying", "badge-amber"],
-  })[m.status];
-
+  const actions = matchActions(m, id, saved, isLost);
+  const statusBadge = MATCH_STATUS[m.status];
   return h(
     "article",
     { class: "match" },
@@ -125,40 +62,8 @@ export function matchRow(m, id, saved, isLost) {
             m.reasons.map((r) => h("li", { text: r })),
           )
         : null,
-      m.detective
-        ? h(
-            "div",
-            { class: "note" },
-            h(
-              "div",
-              { class: "note-head" },
-              "Second check",
-              h("span", {
-                class: `badge ${VERDICT[m.detective.verdict][1]}`,
-                text: `${VERDICT[m.detective.verdict][0]} · ${pct(m.detective.confidence)}%`,
-              }),
-            ),
-            h("p", { text: m.detective.rationale }),
-          )
-        : null,
-      h(
-        "details",
-        { class: "details" },
-        h("summary", { text: "How the score was worked out" }),
-        h(
-          "div",
-          { class: "bars" },
-          SIGNALS.filter(([k]) => m.breakdown[k] !== null && m.breakdown[k] !== undefined).map(([k, name]) => [
-            h("span", { text: name }),
-            h(
-              "span",
-              { class: "bar", role: "img", "aria-label": `${name}: ${pct(m.breakdown[k] ?? 0)}%` },
-              h("i", { style: `width:${pct(m.breakdown[k] ?? 0)}%` }),
-            ),
-            h("span", { class: "v", text: `${pct(m.breakdown[k] ?? 0)}%` }),
-          ]),
-        ),
-      ),
+      m.detective ? detectiveNote(m.detective) : null,
+      scoreBreakdown(m),
       m.status === "locked"
         ? h("p", {
             class: "hint",
@@ -167,6 +72,138 @@ export function matchRow(m, id, saved, isLost) {
           })
         : null,
       actions.length ? h("div", { class: "match-actions" }, actions) : null,
+    ),
+  );
+}
+
+/** @type {Record<string, [string, string]>} status label and badge style */
+const MATCH_STATUS = {
+  verified: ["Verified", "badge-green"],
+  returned: ["Returned", "badge-green"],
+  locked: ["Locked", "badge-red"],
+  verifying: ["Verifying", "badge-amber"],
+};
+
+/**
+ * What the viewer can do next: claim it (owner), confirm the handover (finder), or wait.
+ * @param {import("./types.js").Match} m
+ * @param {string} id
+ * @param {import("./types.js").SavedCase} saved
+ * @param {boolean} isLost
+ * @returns {HTMLElement[]}
+ */
+function matchActions(m, id, saved, isLost) {
+  const open = m.status === "proposed" || m.status === "verifying";
+  if (isLost && open) {
+    const left = `${m.attempts_left} ${m.attempts_left === 1 ? "attempt" : "attempts"} left`;
+    return [
+      h(
+        "button",
+        {
+          class: "btn btn-primary",
+          onclick: (/** @type {import("./types.js").UiEvent} */ e) => startClaim(m, id, saved, e.currentTarget),
+        },
+        "This is mine",
+      ),
+      h("span", { class: "hint", text: left }),
+    ];
+  }
+  if (!isLost && m.status === "verified") return [handoverForm(m, id, saved)];
+  if (!isLost && open) return [h("span", { class: "hint", text: "Waiting for the owner to verify." })];
+  return [];
+}
+
+/**
+ * The finder types the owner's pickup code to confirm the item went back.
+ * @param {import("./types.js").Match} m
+ * @param {string} id
+ * @param {import("./types.js").SavedCase} saved
+ */
+function handoverForm(m, id, saved) {
+  const input = h("input", {
+    id: `code-${m.id}`,
+    required: true,
+    minlength: "6",
+    maxlength: "6",
+    autocomplete: "off",
+    placeholder: "ABC123",
+  });
+  const button = h(
+    "button",
+    { class: "btn btn-primary" },
+    h("span", { class: "spinner", "aria-hidden": "true" }),
+    h("span", { text: "Confirm handover" }),
+  );
+  return h(
+    "form",
+    {
+      class: "handover",
+      onsubmit: async (/** @type {SubmitEvent} */ e) => {
+        e.preventDefault();
+        busy(button, true);
+        try {
+          await api(`/api/matches/${encodeURIComponent(m.id)}/handover`, {
+            method: "POST",
+            token: saved.token,
+            json: { pickup_code: input.value.trim() },
+          });
+          toast("Handover confirmed. Thank you!");
+          renderCase(id);
+        } catch (err) {
+          toast(errorMessage(err));
+          busy(button, false);
+        }
+      },
+    },
+    h("div", { class: "field" }, h("label", { for: input.id, text: "Owner's pickup code" }), input),
+    button,
+  );
+}
+
+/**
+ * The Detective agent's side-by-side verdict.
+ * @param {import("./types.js").DetectiveNote} note
+ */
+function detectiveNote(note) {
+  const [verdict, tone] = VERDICT[note.verdict];
+  return h(
+    "div",
+    { class: "note" },
+    h(
+      "div",
+      { class: "note-head" },
+      "Second check",
+      h("span", { class: `badge ${tone}`, text: `${verdict} · ${pct(note.confidence)}%` }),
+    ),
+    h("p", { text: note.rationale }),
+  );
+}
+
+/**
+ * Collapsible bars showing how each signal contributed to the score.
+ * @param {import("./types.js").Match} m
+ */
+function scoreBreakdown(m) {
+  const scored = SIGNALS.filter(([k]) => m.breakdown[k] !== null && m.breakdown[k] !== undefined);
+  return h(
+    "details",
+    { class: "details" },
+    h("summary", { text: "How the score was worked out" }),
+    h(
+      "div",
+      { class: "bars" },
+      scored.map(([k, name]) => {
+        const value = pct(m.breakdown[k] ?? 0);
+        return [
+          h("span", { text: name }),
+          h(
+            "span",
+            { class: "bar", role: "img", "aria-label": `${name}: ${value}%` },
+            h("i", { style: `width:${value}%` }),
+          ),
+          h("span", { class: "v", text: `${value}%` }),
+        ];
+      }),
     ),
   );
 }

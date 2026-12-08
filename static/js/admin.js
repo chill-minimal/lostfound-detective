@@ -2,7 +2,8 @@
 
 import { renderAccount, signInGate, signedIn } from "./auth.js";
 import { $, api, busy, focusHeading, h, state, toast, view } from "./core.js";
-import { errorMessage, ref, stamp } from "./format.js";
+import { debouncedSearch, filterSelect, messageRow, reportRows, reportsTable } from "./admin-table.js";
+import { errorMessage } from "./format.js";
 import { route } from "./router.js";
 
 export const TEST_CODES = { student: "DEMO2026", admin: "DEMOADMIN" };
@@ -134,57 +135,40 @@ export async function renderAdmin() {
   const me = state.me;
   if (!me) return;
   const f = (state.adminFilters ??= { college_id: "", kind: "", status: "", q: "" });
-  const collegeSelect = h("select", {
-    id: "a-college",
-    "aria-label": "College",
-    disabled: !me.super_admin,
-    onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
-      f.college_id = e.target.value;
-      loadRows();
-    },
-  });
-  const kindSelect = h(
-    "select",
-    {
-      "aria-label": "Type",
-      onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
-        f.kind = e.target.value;
-        loadRows();
-      },
-    },
-    h("option", { value: "", text: "Lost and found" }),
-    h("option", { value: "lost", text: "Lost" }),
-    h("option", { value: "found", text: "Found" }),
+  /** @param {"college_id" | "kind" | "status" | "q"} key */
+  const setFilter = (key) => (/** @type {string} */ value) => {
+    f[key] = value;
+    loadRows();
+  };
+  const collegeSelect = filterSelect("College", [], f.college_id, setFilter("college_id"));
+  collegeSelect.disabled = !me.super_admin;
+  const tools = h(
+    "div",
+    { class: "admin-tools" },
+    debouncedSearch(f.q, setFilter("q")),
+    collegeSelect,
+    filterSelect(
+      "Type",
+      [
+        ["", "Lost and found"],
+        ["lost", "Lost"],
+        ["found", "Found"],
+      ],
+      f.kind,
+      setFilter("kind"),
+    ),
+    filterSelect(
+      "Status",
+      [
+        ["", "Any status"],
+        ["open", "Open"],
+        ["matched", "Verified, awaiting pickup"],
+        ["resolved", "Returned"],
+      ],
+      f.status,
+      setFilter("status"),
+    ),
   );
-  const statusSelect = h(
-    "select",
-    {
-      "aria-label": "Status",
-      onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
-        f.status = e.target.value;
-        loadRows();
-      },
-    },
-    h("option", { value: "", text: "Any status" }),
-    h("option", { value: "open", text: "Open" }),
-    h("option", { value: "matched", text: "Verified, awaiting pickup" }),
-    h("option", { value: "resolved", text: "Returned" }),
-  );
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer;
-  const search = h("input", {
-    type: "search",
-    placeholder: "Search item, name or email",
-    value: f.q,
-    "aria-label": "Search",
-    oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
-      f.q = e.target.value;
-      clearTimeout(timer);
-      timer = setTimeout(loadRows, 250);
-    },
-  });
-  kindSelect.value = f.kind;
-  statusSelect.value = f.status;
 
   view.replaceChildren(
     h(
@@ -205,95 +189,45 @@ export async function renderAdmin() {
         ),
       ),
       me.super_admin ? collegesPanel() : null,
-      h("div", { class: "admin-tools" }, search, collegeSelect, kindSelect, statusSelect),
-      h(
-        "div",
-        { class: "panel table-wrap" },
-        h(
-          "table",
-          { class: "admin-table" },
-          h(
-            "thead",
-            {},
-            h(
-              "tr",
-              {},
-              ["Ref", "Item", "Type", "College", "Location", "Reported by", "Date", "Status", "Matches"].map((t) =>
-                h("th", { text: t }),
-              ),
-            ),
-          ),
-          h("tbody", { id: "admin-rows" }),
-        ),
-      ),
+      tools,
+      reportsTable(),
     ),
   );
   focusHeading();
-
-  try {
-    /** @type {import("./types.js").College[]} */
-    const list = await api("/api/admin/colleges");
-    const options = list.map((c) => h("option", { value: c.id, text: `${c.name} (${c.code})` }));
-    if (me.super_admin) options.unshift(h("option", { value: "", text: "All colleges" }));
-    collegeSelect.replaceChildren(...options);
-    collegeSelect.value = f.college_id;
-    if (me.super_admin) paintColleges(list);
-  } catch (err) {
-    toast(errorMessage(err));
-  }
+  await loadCollegeOptions(collegeSelect, me.super_admin, f.college_id);
   loadRows();
 
   async function loadRows() {
-    const params = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
     const tbody = $("#admin-rows");
     if (!tbody) return;
     try {
       /** @type {import("./types.js").AdminRow[]} */
-      const rows = await api(`/api/admin/reports?${params}`);
+      const rows = await api(`/api/admin/reports?${new URLSearchParams(Object.entries(f).filter(([, v]) => v))}`);
       $("#admin-count").textContent = `${rows.length} ${rows.length === 1 ? "report" : "reports"}`;
-      /** @type {Record<string, string>} */
-      const tone = { open: "", matched: "badge-amber", resolved: "badge-green" };
-      /** @type {Record<string, string>} */
-      const statusText = { open: "Open", matched: "Awaiting pickup", resolved: "Returned" };
-      tbody.replaceChildren(
-        ...(rows.length
-          ? rows.map((r) =>
-              h(
-                "tr",
-                {},
-                h("td", { class: "ref", text: ref(r.report.id) }),
-                h(
-                  "td",
-                  {},
-                  h("b", { text: r.report.attributes.title }),
-                  h("div", { class: "muted small", text: r.report.description }),
-                ),
-                h(
-                  "td",
-                  {},
-                  h("span", {
-                    class: `badge ${r.report.kind === "lost" ? "badge-red" : "badge-brand"}`,
-                    text: r.report.kind,
-                  }),
-                ),
-                h("td", { text: r.college }),
-                h("td", { text: r.report.zone }),
-                h(
-                  "td",
-                  {},
-                  h("div", { text: r.reported_by }),
-                  h("div", { class: "muted small", text: r.email || "Not signed in" }),
-                ),
-                h("td", { class: "mono", text: stamp(r.report.created_at) }),
-                h("td", {}, h("span", { class: `badge ${tone[r.report.status]}`, text: statusText[r.report.status] })),
-                h("td", { class: "mono", text: String(r.matches) }),
-              ),
-            )
-          : [h("tr", {}, h("td", { colspan: "9", class: "empty", text: "No reports match these filters." }))]),
-      );
+      tbody.replaceChildren(...reportRows(rows));
     } catch (err) {
-      tbody.replaceChildren(h("tr", {}, h("td", { colspan: "9", class: "empty", text: errorMessage(err) })));
+      tbody.replaceChildren(messageRow(errorMessage(err)));
     }
+  }
+}
+
+/**
+ * Fill the college filter (super admins also get "All colleges" and the colleges panel).
+ * @param {import("./types.js").El} select
+ * @param {boolean} isSuper
+ * @param {string} selected
+ */
+async function loadCollegeOptions(select, isSuper, selected) {
+  try {
+    /** @type {import("./types.js").College[]} */
+    const list = await api("/api/admin/colleges");
+    const options = list.map((c) => h("option", { value: c.id, text: `${c.name} (${c.code})` }));
+    if (isSuper) options.unshift(h("option", { value: "", text: "All colleges" }));
+    select.replaceChildren(...options);
+    select.value = selected;
+    if (isSuper) paintColleges(list);
+  } catch (err) {
+    toast(errorMessage(err));
   }
 }
 
