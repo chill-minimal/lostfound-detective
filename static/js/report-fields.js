@@ -13,7 +13,7 @@ export function field(id, text, control, hint, required = false) {
 
 export function photoPicker(draft) {
   const preview = h("div", { class: "drop-preview" },
-    draft.file ? h("img", { src: URL.createObjectURL(draft.file), alt: "" })
+    draft.file ? h("img", { src: URL.createObjectURL(draft.file), alt: "Preview of the selected photo" })
       : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M4 7h3l2-3h6l2 3h3v13H4z" }), svg("circle", { cx: 12, cy: 13, r: 3.5 })));
   const text = h("div", { class: "drop-text" },
     h("b", { text: draft.file ? "Photo added" : "Add a photo" }),

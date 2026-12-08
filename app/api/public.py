@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.api.context import Context, CurrentUser
 from app.campus import ZONES
@@ -49,18 +50,26 @@ def insights(ctx: Context, user: CurrentUser) -> Insights:
     return ctx.cache.get_or_build(f"insights:{college_id}", lambda: queries.insights(ctx.coordinator.repo, college_id))
 
 
+@dataclass(frozen=True, slots=True)
+class BoardQuery:
+    """Board filters and paging, read from the query string."""
+
+    kind: ReportKind = ReportKind.FOUND
+    category: Category | None = None
+    zone: ZoneName = ""
+    q: ShortText = ""
+    limit: Annotated[int, Query(ge=1, le=queries.BOARD_LIMIT)] = queries.BOARD_LIMIT
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0
+
+
 @router.get("/board", response_model=list[ReportPublic])
-def board(
-    ctx: Context,
-    user: CurrentUser,
-    kind: ReportKind = ReportKind.FOUND,
-    category: Category | None = None,
-    zone: ZoneName = "",
-    q: ShortText = "",
-) -> list[ReportPublic]:
-    """Open reports, filterable by kind, category, zone and free text. Private details are never included."""
-    flt = queries.BoardFilter(kind=kind, category=category, zone=zone, q=q)
-    return queries.board(ctx.coordinator.repo, ctx.scope_of(user), flt)
+def board(ctx: Context, user: CurrentUser, query: Annotated[BoardQuery, Depends()]) -> list[ReportPublic]:
+    """Open reports, filterable by kind, category, zone and free text, with limit/offset paging.
+
+    Private details are never included.
+    """
+    flt = queries.BoardFilter(kind=query.kind, category=query.category, zone=query.zone, q=query.q)
+    return queries.board(ctx.coordinator.repo, ctx.scope_of(user), flt, limit=query.limit, offset=query.offset)
 
 
 @router.get("/reports/{report_id}/image", include_in_schema=False)

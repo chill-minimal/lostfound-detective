@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import islice
 from typing import Final
 
 from app.campus import ZONES
@@ -44,10 +45,12 @@ class BoardFilter:
         )
 
 
-def board(repo: Repository, college_id: str, flt: BoardFilter, limit: int = BOARD_LIMIT) -> list[ReportPublic]:
+def board(
+    repo: Repository, college_id: str, flt: BoardFilter, limit: int = BOARD_LIMIT, offset: int = 0
+) -> list[ReportPublic]:
     """Open reports of one kind in a college that pass the filter, without private fields."""
     items = (ReportPublic.of(r) for r in repo.active_reports(flt.kind, college_id) if flt.accepts(r))
-    return [item for _, item in zip(range(limit), items, strict=False)]
+    return list(islice(items, offset, offset + limit))
 
 
 def insights(repo: Repository, college_id: str) -> Insights:

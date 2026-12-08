@@ -124,3 +124,11 @@ def append_trace(repo: Repository, report_id: str, event: AgentEvent) -> None:
     if report is not None:
         report.trace.append(event)
         repo.save_report(report)
+
+
+def open_counterparts(repo: Repository, kind: ReportKind, college_id: str) -> list[Report]:
+    """Unclaimed reports of the opposite kind in a college: the pool a new report is matched against.
+
+    An item already verified for someone else is excluded, so it is never offered twice.
+    """
+    return [r for r in repo.active_reports(kind.opposite, college_id) if r.status is ReportStatus.OPEN]

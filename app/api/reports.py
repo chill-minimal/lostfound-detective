@@ -115,14 +115,14 @@ def owner_report(ctx: Context, report_id: str, access: OwnerAccess) -> OwnerRepo
 @router.post("/matches/{match_id}/claim", response_model=ClaimStarted)
 def start_claim(ctx: Context, match_id: str, access: OwnerAccess) -> ClaimStarted:
     """The owner of the lost report asks for ownership questions about a candidate."""
-    questions = ctx.coordinator.start_claim(match_id, access)
+    questions = ctx.coordinator.claims.start_claim(match_id, access)
     return ClaimStarted(match_id=match_id, questions=questions)
 
 
 @router.post("/matches/{match_id}/verify", response_model=VerificationOut)
 def verify_claim(ctx: Context, match_id: str, body: AnswersIn, access: OwnerAccess) -> VerificationOut:
     """Grade the owner's answers against the finder's hidden detail. Three attempts, then the claim locks."""
-    result = ctx.coordinator.verify_claim(match_id, access, body.cleaned())
+    result = ctx.coordinator.claims.verify_claim(match_id, access, body.cleaned())
     ctx.cache.clear()
     return VerificationOut(
         passed=result.passed,
@@ -138,6 +138,6 @@ def verify_claim(ctx: Context, match_id: str, body: AnswersIn, access: OwnerAcce
 @router.post("/matches/{match_id}/handover", status_code=204)
 def handover(ctx: Context, match_id: str, body: HandoverIn, access: OwnerAccess) -> Response:
     """The finder confirms the item went back, using the owner's pickup code."""
-    ctx.coordinator.confirm_handover(match_id, access, body.pickup_code)
+    ctx.coordinator.claims.confirm_handover(match_id, access, body.pickup_code)
     ctx.cache.clear()
     return Response(status_code=204)

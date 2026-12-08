@@ -24,10 +24,10 @@ from app.agents.workflow import (
     NotFoundError,
     OwnerView,
     SubmitResult,
-    VerifyResult,
     append_trace,
     elapsed_ms,
     hash_token,
+    open_counterparts,
     require_owner,
 )
 from app.colleges import college_of
@@ -52,6 +52,9 @@ class Coordinator:
     detective: DetectiveAgent
     claims: ClaimDesk = field(init=False)
 
+    def _photo_of(self, report: Report) -> Image | None:
+        return self.images.get(report.image_id) if report.image_id else None
+
     def __post_init__(self) -> None:
         self.claims = ClaimDesk(self.repo, self.verifier, self.notifier, self.name)
 
@@ -66,7 +69,7 @@ class Coordinator:
         token = secrets.token_urlsafe(24)
         photo: Image | None = (image, mime_type) if image and mime_type else None
         report = self._intake(new, token, photo, attributes)
-        pool = self.repo.active_reports(new.kind.opposite, college_of(new.college_id))
+        pool = open_counterparts(self.repo, new.kind, college_of(new.college_id))
         matches = self._match(report, pool)
         if matches and self.detective.enabled:
             matches = self._review(report, pool, matches, photo)
@@ -130,7 +133,7 @@ class Coordinator:
         """Detective: a side-by-side second opinion on the best candidates (may veto look-alikes)."""
         started = time.perf_counter()
         by_id = {r.id: r for r in pool} | {report.id: report}
-        reviewed = self.detective.review(matches, by_id, lambda r: photo if r.id == report.id else self._image_of(r))
+        reviewed = self.detective.review(matches, by_id, lambda r: photo if r.id == report.id else self._photo_of(r))
         vetoed = len(matches) - len(reviewed)
         top = reviewed[0].detective if reviewed else None
         detail = (f"Ruled out {vetoed} look-alike(s). " if vetoed else "") + (
@@ -186,15 +189,3 @@ class Coordinator:
     def reports_of(self, user_sub: str) -> list[tuple[Report, list[Match]]]:
         """Every report filed by a signed-in user, newest first, with its matches."""
         return [(r, self.repo.matches_for(r.id)) for r in self.repo.reports_by_owner(user_sub)]
-
-    def start_claim(self, match_id: str, access: Access) -> list[str]:
-        return self.claims.start_claim(match_id, access)
-
-    def verify_claim(self, match_id: str, access: Access, answers: list[str]) -> VerifyResult:
-        return self.claims.verify_claim(match_id, access, answers)
-
-    def confirm_handover(self, match_id: str, access: Access, pickup_code: str) -> None:
-        self.claims.confirm_handover(match_id, access, pickup_code)
-
-    def _image_of(self, report: Report) -> Image | None:
-        return self.images.get(report.image_id) if report.image_id else None

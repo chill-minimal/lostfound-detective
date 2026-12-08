@@ -155,3 +155,26 @@ def test_oversized_requests_are_rejected_before_reading(client):
 def test_malformed_content_length_is_rejected(client):
     response = client.post("/api/reports", content=b"x", headers={"Content-Length": "abc"})
     assert response.status_code in {400, 413}
+
+
+def test_board_supports_limit_and_offset(client):
+    for i in range(3):
+        _post(client, {**FOUND_CHARGER, "description": f"Black HP laptop charger number {i} on a table"}, hours=i + 1)
+    everything = client.get("/api/board").json()
+    first = client.get("/api/board?limit=2").json()
+    rest = client.get("/api/board?limit=2&offset=2").json()
+    assert len(everything) == 3
+    assert [r["id"] for r in first + rest] == [r["id"] for r in everything]
+    assert client.get("/api/board?limit=0").status_code == 422
+    assert client.get("/api/board?offset=-1").status_code == 422
+
+
+def test_items_already_verified_for_someone_else_are_not_offered_again(client):
+    _post(client, FOUND_CHARGER)
+    first = _post(client, LOST_CHARGER, hours=2)
+    match_id, headers = first["matches"][0]["id"], {"X-Tracking-Code": first["tracking_code"]}
+    client.post(f"/api/matches/{match_id}/claim", headers=headers)
+    answers = {"answers": ["yellow smiley sticker", "red velcro tie"]}
+    assert client.post(f"/api/matches/{match_id}/verify", headers=headers, json=answers).json()["passed"]
+    second = _post(client, {**LOST_CHARGER, "contact_name": "Asha"}, hours=2)
+    assert second["matches"] == []

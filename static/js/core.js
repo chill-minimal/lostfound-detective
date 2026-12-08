@@ -106,7 +106,7 @@ export function media(report, cls = "") {
   const cat = report.attributes.category;
   return h("div", { class: `media cat-${cat} ${cls}` },
     report.has_image
-      ? h("img", { src: `/api/reports/${encodeURIComponent(report.id)}/image`, alt: "", loading: "lazy" })
+      ? h("img", { src: `/api/reports/${encodeURIComponent(report.id)}/image`, alt: `Photo of ${report.attributes.title}`, loading: "lazy" })
       : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[cat] || ICONS.other })));
 }
 
