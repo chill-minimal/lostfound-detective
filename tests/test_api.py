@@ -47,6 +47,9 @@ def test_full_recovery_workflow(client):
     ).json()
     assert verdict["passed"] and len(verdict["pickup_code"]) == 6
     assert verdict["handover_zone"] == "Library"
+    pending = client.get(f"/api/reports/{created['report']['id']}", headers={"X-Tracking-Code": code}).json()
+    assert pending["matches"][0]["pickup_code"] == verdict["pickup_code"]
+    assert pending["matches"][0]["handover_location"].startswith("Library")
 
     # The finder confirms the handover with the owner's pickup code.
     finder_code = found["tracking_code"]
@@ -67,6 +70,7 @@ def test_full_recovery_workflow(client):
 
     owner = client.get(f"/api/reports/{created['report']['id']}", headers={"X-Tracking-Code": code}).json()
     assert owner["report"]["status"] == "resolved"
+    assert owner["matches"][0]["pickup_code"] is None  # only shown while awaiting collection
     assert any("Handover confirmed" in n["message"] for n in owner["notifications"])
     assert client.get("/api/stats").json()["returned"] >= 1
 

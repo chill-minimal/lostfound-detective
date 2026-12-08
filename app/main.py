@@ -23,7 +23,7 @@ from app.agents.notifier import NotifierAgent
 from app.agents.verifier import VerifierAgent
 from app.campus import ZONES, is_known_zone
 from app.config import Settings, get_settings
-from app.models import Category, ReportKind, ReportPublic, ReportStatus, utc_now
+from app.models import Category, Match, MatchStatus, Report, ReportKind, ReportPublic, ReportStatus, utc_now
 from app.schemas import (
     AnswersIn,
     ClaimStarted,
@@ -57,9 +57,18 @@ logger = logging.getLogger("lostfound")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 MAX_REPORT_AGE = timedelta(days=60)
 STATS_TTL_SECONDS = 15.0
-BOARD_LIMIT = 24
+BOARD_LIMIT = 60
 
 TrackingCode = Annotated[str, Header(alias="X-Tracking-Code", min_length=16, max_length=64)]
+
+
+def _owner_match(viewer: Report, match: Match, other: Report) -> MatchView:
+    """Match as its owner sees it: a verified owner keeps their pickup code and collection point."""
+    view = MatchView.of(match, other)
+    if viewer.kind is ReportKind.LOST and match.status is MatchStatus.VERIFIED:
+        where = f"{other.zone}" + (f" — {other.location_detail}" if other.location_detail else "")
+        view = view.model_copy(update={"pickup_code": match.pickup_code, "handover_location": where})
+    return view
 
 
 def build_coordinator(
@@ -217,7 +226,7 @@ def create_app(
         return OwnerReport(
             report=ReportPublic.of(view.report),
             contact_name=view.report.contact_name,
-            matches=[MatchView.of(m, other) for m, other in view.matches],
+            matches=[_owner_match(view.report, m, other) for m, other in view.matches],
             notifications=view.notifications,
             trace=view.report.trace,
         )

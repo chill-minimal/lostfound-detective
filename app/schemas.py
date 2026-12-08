@@ -19,6 +19,8 @@ class MatchView(BaseModel):
     status: MatchStatus
     attempts_left: int
     counterpart: ReportPublic
+    pickup_code: str | None = None
+    handover_location: str | None = None
 
     @classmethod
     def of(cls, match: Match, counterpart: Report) -> MatchView:
