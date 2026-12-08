@@ -29,7 +29,14 @@ async function api(path, { method = "GET", body, code, json } = {}) {
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(json);
   }
-  const res = await fetch(path, { method, headers, body: payload });
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: payload, signal: AbortSignal.timeout(60000) });
+  } catch (err) {
+    throw new Error(err.name === "TimeoutError"
+      ? "The agents are taking longer than usual. Please try again in a moment."
+      : "Network problem. Check your connection and try again.");
+  }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(errorText(data) || `Request failed (${res.status})`);
@@ -214,8 +221,8 @@ async function submitReport(event) {
   const problems = validate(form);
   if (problems.length) {
     const first = problems[0];
-    const name = first.labels?.[0]?.textContent.replace("*", "").trim() || "A field";
-    error.textContent = first.type === "file" ? "The photo must be under 5 MB." : `Please check: ${name}.`;
+    const name = first.labels?.[0]?.textContent.replace("*", "").replace(/\s*\(.*\)/, "").trim() || "this field";
+    error.textContent = first.type === "file" ? "The photo must be under 5 MB." : `Please complete “${name}”.`;
     error.hidden = false;
     first.focus();
     return;
@@ -237,9 +244,7 @@ async function submitReport(event) {
     form.elements.occurred_at.value = localNow();
     $("#photo").dispatchEvent(new Event("change"));
     setKind(state.kind);
-    refreshStats();
-    loadBoard();
-    loadInsights();
+    refreshAll();
   } catch (err) {
     $("#result").replaceChildren();
     error.textContent = err.message;
@@ -296,7 +301,7 @@ function detectiveNote(note) {
     h("strong", {}, "Detective's note",
       h("span", { class: `verdict verdict-${note.verdict}`, text: `${VERDICTS[note.verdict]} · ${pct(note.confidence)}%` })),
     h("p", { text: note.rationale }),
-    note.compared_photos ? h("p", { class: "muted", text: "Compared the photos side by side." }) : null);
+    note.compared_photos ? h("p", { class: "muted", text: "Checked the photo evidence." }) : null);
 }
 
 function renderTimeline(trace) {
@@ -372,7 +377,8 @@ function handoverForm(match, code) {
     try {
       await api(`/api/matches/${encodeURIComponent(match.id)}/handover`, { method: "POST", code, json: { pickup_code: input.value.trim() } });
       toast("Handover confirmed. Thank you!");
-      openCase(code);
+      await openCase(code);
+      refreshAll();
     } catch (err) { toast(err.message); } finally { setBusy(button, false); }
   } },
     h("div", { class: "field" }, h("label", { for: input.id, text: "Owner's pickup code" }), input),
@@ -415,7 +421,7 @@ async function submitAnswers(event) {
       $("#verify-dialog").close();
       await openCase(claim.code);
       showPickup(result, $("#case"));
-      refreshStats();
+      refreshAll();
     } else {
       $("#attempts-left").textContent = String(result.attempts_left);
       error.textContent = `${result.feedback} ${result.attempts_left ? `${result.attempts_left} attempt(s) left.` : ""}`;
@@ -605,6 +611,12 @@ function selectZone(name) {
   select.value = select.value === name ? "" : name;
   highlightZone(select.value);
   loadBoard();
+}
+
+function refreshAll() {
+  refreshStats();
+  loadBoard();
+  loadInsights();
 }
 
 async function refreshStats() {

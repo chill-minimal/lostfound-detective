@@ -20,6 +20,8 @@ T = TypeVar("T", bound=BaseModel)
 
 Image = tuple[bytes, str]  # (data, mime type)
 EMBEDDING_DIMENSIONS = 256
+FAST_TIMEOUT_MS = 9_000  # extraction normally answers in 2-4 s
+DEEP_TIMEOUT_MS = 14_000  # judgement calls get a little longer
 
 
 class StructuredLLM(Protocol):
@@ -33,50 +35,56 @@ class StructuredLLM(Protocol):
 
 
 class GeminiLLM:
-    """Gemini via Vertex AI. Authenticates with Application Default Credentials."""
+    """Gemini via Vertex AI. Authenticates with Application Default Credentials.
+
+    Each call tries the primary model once with a tight deadline, then fails over
+    to a lighter model, so a latency spike never blocks the user for long.
+    """
 
     def __init__(self, settings: Settings) -> None:
         from google import genai  # imported lazily: tests never need the SDK
 
         self._types = genai.types
-        self._model = settings.gemini_model
+        self._models = tuple(dict.fromkeys([settings.gemini_model, settings.gemini_fallback_model]))
         self._embedding_model = settings.embedding_model
+        no_retry = genai.types.HttpRetryOptions(attempts=1)
         self._client = genai.Client(
             vertexai=True,
             project=settings.project_id,
             location=settings.gemini_location,
-            http_options=genai.types.HttpOptions(timeout=15_000),
+            http_options=genai.types.HttpOptions(timeout=12_000, retry_options=no_retry),
         )
         # Embedding models are served from regional endpoints.
         self._embed_client = genai.Client(
             vertexai=True,
             project=settings.project_id,
             location=settings.embedding_location,
-            http_options=genai.types.HttpOptions(timeout=10_000),
+            http_options=genai.types.HttpOptions(timeout=8_000, retry_options=no_retry),
         )
 
     def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = (), deep: bool = False) -> T | None:
         types = self._types
         contents: list = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
         contents.append(prompt)
-        try:
-            response = self._client.models.generate_content(
-                model=self._model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    temperature=0.1,
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                    thinking_config=types.ThinkingConfig(
-                        thinking_level=types.ThinkingLevel.LOW if deep else types.ThinkingLevel.MINIMAL
+        level = types.ThinkingLevel.LOW if deep else types.ThinkingLevel.MINIMAL
+        for model in self._models:
+            try:
+                response = self._client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                        thinking_config=types.ThinkingConfig(thinking_level=level),
+                        http_options=types.HttpOptions(timeout=DEEP_TIMEOUT_MS if deep else FAST_TIMEOUT_MS),
                     ),
-                ),
-            )
-            return schema.model_validate_json(response.text or "")
-        except (ValidationError, ValueError) as exc:
-            logger.warning("Gemini returned unusable output: %s", exc)
-        except Exception:  # network, quota, auth: degrade gracefully
-            logger.exception("Gemini call failed; falling back to heuristics")
+                )
+                return schema.model_validate_json(response.text or "")
+            except (ValidationError, ValueError) as exc:
+                logger.warning("%s returned unusable output: %s", model, exc)
+            except Exception as exc:  # timeout, quota, outage: try the next model
+                logger.warning("%s call failed (%s: %s)", model, type(exc).__name__, str(exc)[:120])
         return None
 
     def embed(self, text: str) -> list[float] | None:
@@ -91,8 +99,8 @@ class GeminiLLM:
             )
             values = response.embeddings[0].values if response.embeddings else None
             return [round(v, 6) for v in values] if values else None
-        except Exception:
-            logger.exception("Embedding call failed; semantic matching skipped")
+        except Exception as exc:
+            logger.warning("Embedding failed (%s); semantic matching skipped", type(exc).__name__)
             return None
 
 

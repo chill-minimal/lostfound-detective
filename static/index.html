@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lost &amp; Found Detective · AI agents that reunite campus belongings</title>
   <meta name="description" content="Report a lost or found item on campus. AI agents analyse photos, match reports, verify ownership and coordinate the handover.">
-  <meta name="theme-color" content="#16233f">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=4">
-  <script type="module" src="/static/app.js?v=4"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=6">
+  <script type="module" src="/static/app.js?v=6"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -33,20 +33,47 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="container hero-grid">
-        <div>
+        <div class="hero-copy">
           <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> <span id="ai-status">Agents on duty</span></p>
-          <h1 id="hero-title">Lost something on campus? <em>Our agents are already looking.</em></h1>
-          <p class="lede">Snap a photo or describe the item. AI agents read it, search every report, quiz the claimant to prove ownership, and arrange a safe handover.</p>
+          <h1 id="hero-title">Lost it on campus?<br><span class="grad">Our agents are on it.</span></h1>
+          <p class="lede">Snap a photo or describe it in any language. Six AI agents read it, search every report, double-check look-alikes, quiz the claimant and arrange a safe handover.</p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" href="#report" data-kind-link="lost">I lost something</a>
             <a class="btn btn-ghost btn-lg" href="#report" data-kind-link="found">I found something</a>
           </div>
+          <p class="powered">Powered by Gemini on Vertex AI · Firestore · Cloud Run</p>
         </div>
+
+        <div class="preview" aria-hidden="true">
+          <div class="preview-card">
+            <div class="preview-top">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span class="preview-title">Case · Black HP laptop charger</span>
+            </div>
+            <ol class="preview-steps">
+              <li><b>Intake</b><span>Translated from Telugu · electronics</span><em>2.1 s</em></li>
+              <li><b>Matcher</b><span>Compared 214 found reports</span><em>38 ms</em></li>
+              <li><b>Detective</b><span>Same item · braided cable matches</span><em>2.4 s</em></li>
+              <li><b>Verifier</b><span>2 / 2 ownership answers correct</span><em>1.9 s</em></li>
+            </ol>
+            <div class="preview-match">
+              <div class="preview-ring"><span>96%</span></div>
+              <div>
+                <strong>Match found at Library</strong>
+                <p>Pickup code issued · Front desk</p>
+              </div>
+              <span class="preview-code">U8JNWP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
         <dl class="stats" aria-label="Live statistics">
           <div class="stat"><dt>Items found</dt><dd id="stat-found">–</dd></div>
           <div class="stat"><dt>Items lost</dt><dd id="stat-lost">–</dd></div>
           <div class="stat"><dt>Matches made</dt><dd id="stat-matches">–</dd></div>
-          <div class="stat"><dt>Returned</dt><dd id="stat-returned">–</dd></div>
+          <div class="stat"><dt>Returned to owners</dt><dd id="stat-returned">–</dd></div>
         </dl>
       </div>
     </section>
@@ -54,6 +81,7 @@
     <section class="section" id="report" aria-labelledby="report-title">
       <div class="container">
         <div class="section-head">
+          <p class="kicker">Report</p>
           <h2 id="report-title">File a report</h2>
           <p>It takes under a minute. You'll get a private tracking code to follow your case.</p>
         </div>
@@ -135,6 +163,7 @@
     <section class="section section-alt" id="board" aria-labelledby="board-title">
       <div class="container">
         <div class="section-head">
+          <p class="kicker">Browse</p>
           <h2 id="board-title">Found board</h2>
           <p>Items handed in across campus. Private details are hidden, so claims are always verified.</p>
         </div>
@@ -173,6 +202,7 @@
     <section class="section" id="track" aria-labelledby="track-title">
       <div class="container narrow">
         <div class="section-head">
+          <p class="kicker">Follow up</p>
           <h2 id="track-title">Track a report</h2>
           <p>Paste your tracking code to see matches, answer ownership questions or confirm a handover.</p>
         </div>
@@ -194,6 +224,7 @@
     <section class="section section-alt" id="how" aria-labelledby="how-title">
       <div class="container">
         <div class="section-head">
+          <p class="kicker">Under the hood</p>
           <h2 id="how-title">Six agents, one recovery workflow</h2>
           <p>Each agent has one job. The Coordinator chains them and records every step, with timings, in your case timeline.</p>
         </div>

@@ -26,6 +26,7 @@ class Settings:
     region: str
     gemini_location: str
     gemini_model: str
+    gemini_fallback_model: str
     embedding_model: str
     embedding_location: str
     use_gemini: bool
@@ -49,6 +50,7 @@ def get_settings() -> Settings:
         region=os.environ.get("GOOGLE_CLOUD_REGION", "us-central1"),
         gemini_location=os.environ.get("GEMINI_LOCATION", "global"),
         gemini_model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+        gemini_fallback_model=os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite"),
         embedding_model=os.environ.get("EMBEDDING_MODEL", "gemini-embedding-001"),
         embedding_location=os.environ.get("EMBEDDING_LOCATION", "us-central1"),
         use_gemini=_flag("USE_GEMINI", default=False),

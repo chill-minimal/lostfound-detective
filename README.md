@@ -61,6 +61,8 @@ A private **tracking code** (`report_id.secret`) lets either person reopen their
 
 No API keys exist anywhere: every Google call authenticates with the Cloud Run service account through Application Default Credentials.
 
+**Resilience:** each Gemini call has a tight deadline (9 s for extraction, 14 s for judgement) and fails over automatically from `gemini-3.5-flash` to `gemini-3.1-flash-lite`. If both are unavailable, every agent falls back to deterministic rules, so the app keeps working.
+
 ---
 
 ## Security
@@ -121,6 +123,7 @@ gcloud run deploy lostfound-detective --source . --region us-central1 \
 |---|---|---|
 | `USE_GEMINI` | `false` | Enable the Gemini-powered agents |
 | `GEMINI_MODEL` / `GEMINI_LOCATION` | `gemini-3.5-flash` / `global` | Vertex AI model and endpoint |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.1-flash-lite` | Model used when the primary one times out or errors |
 | `EMBEDDING_MODEL` | `gemini-embedding-001` | Vertex AI embedding model |
 | `STORAGE_BACKEND` | `memory` | `firestore` in production |
 | `IMAGE_BUCKET` | – | Private Cloud Storage bucket for photos |
