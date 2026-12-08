@@ -16,3 +16,7 @@ Please open a private [security advisory](https://github.com/srinivasa-reddy25/l
 | Abuse | Per-client POST rate limit keyed on the proxy-appended client address |
 | Supply chain | Pinned dependencies, `pip-audit` in CI, weekly Dependabot updates, non-root container |
 | AI | Untrusted text is passed to Gemini as delimited data; outputs are parsed into strict schemas and clamped |
+| Cross-site writes (CSRF) | Browser POSTs whose `Origin` differs from `Host` are refused with 403 (`app/guards.py`) |
+| Information disclosure | Unexpected errors return a generic message plus a request ID; details stay in server logs (`app/guards.py`) |
+| Prompt injection | All user text sent to Gemini is wrapped by `untrusted()`: hidden and bidi characters removed, wrapper tags neutralised (`app/text.py`) |
+| Mass assignment | JSON bodies reject unknown fields (`extra="forbid"`, `app/schemas.py`) |

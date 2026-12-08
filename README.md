@@ -16,7 +16,8 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Security (CSP, rate limit) | [`app/security.py`](app/security.py), Google ID-token checks in [`app/auth.py`](app/auth.py) |
 | Colleges and admin roles | [`app/colleges.py`](app/colleges.py) |
 | HTTP routers | [`app/api/`](app/api): `public.py`, `reports.py`, `account.py`, `admin.py`, with dependencies in `context.py` |
-| Tests (151, 96% branch coverage) | [`tests/`](tests) · run `python -m pytest` (the run fails below 95% coverage) |
+| Tests (168 Python + 14 JavaScript, 96.45% branch coverage) | [`tests/`](tests) · `python -m pytest` (fails below 95% coverage) · `npm test` |
+| Live smoke test | [`scripts/smoke.py`](scripts/smoke.py): `python scripts/smoke.py <url>` (6/6 passing on the live app) |
 | Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
 | Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
@@ -26,12 +27,25 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Criterion | Evidence |
 |---|---|
 | **Problem alignment** | Matches lost and found reports by image, description, time and location (`app/agents/intake.py`, `matcher.py`, `detective.py`). Verifies ownership with questions (`verifier.py`), notifies both sides (`notifier.py`), and runs the whole flow as an agent pipeline (`coordinator.py`, `claims.py`). |
-| **Code quality** | Small modules: routers in `app/api/`, workflow types in `app/agents/workflow.py`, queries in `app/services/queries.py`. Strict ruff (complexity ≤ 10), `mypy --strict` with 0 errors, ESLint for `static/js/`, all run in CI. |
-| **Security** | Strict CSP and HSTS headers, a spoof-resistant rate limit, a request size cap (`app/security.py`). Hashed tracking codes, constant-time comparisons, attempt lockout (`app/agents/workflow.py`, `claims.py`). Magic-byte upload checks, `pip-audit` with 0 known vulnerabilities. See [SECURITY.md](SECURITY.md). |
-| **Testing** | 151 pytest tests with 96% branch coverage (the run fails below 95%). One repository contract runs against memory and Firestore. Web client tests cover accessibility, WCAG contrast, safe DOM and asset wiring (`tests/`). |
+| **Code quality** | Every source file is at most 200 lines, enforced by a test (`tests/test_web_client.py`). The pipeline is in `app/agents/coordinator.py`, the claim flow in `claims.py`, shared types in `workflow.py`; storage backends in `app/services/memory_store.py` and `firestore_store.py` behind one `Repository` protocol; routers in `app/api/`. Strict ruff (bandit, complexity ≤ 10), `mypy --strict` with 0 errors, ESLint, all run in CI. |
+| **Security** | Cross-site write (CSRF) protection, request IDs and leak-free error responses (`app/guards.py`). Prompt-injection wrapper for all user text sent to Gemini (`untrusted()` in `app/text.py`). Unknown JSON fields are rejected (`extra="forbid"` in `app/schemas.py`). Strict CSP, HSTS preload, a spoof-resistant rate limit, a request size cap (`app/security.py`). Hashed tracking codes, constant-time comparisons, attempt lockout (`app/agents/workflow.py`, `claims.py`). Magic-byte upload checks, `pip-audit` with 0 known vulnerabilities. See [SECURITY.md](SECURITY.md). |
+| **Testing** | 168 pytest tests with 96.45% branch coverage (the run fails below 95%), plus 14 `node --test` unit tests for the client helpers (`tests/js/`) and a live smoke test (`scripts/smoke.py`). One repository contract runs against memory and Firestore. Web client tests cover accessibility, WCAG contrast, safe DOM and asset wiring (`tests/`). |
 | **Accessibility** | Skip link, uniquely labelled landmarks, labelled fields, `aria-live` status, `role="alert"` errors, native dialogs, visible focus, `prefers-reduced-motion`, AA contrast checked by tests (`tests/test_web_client.py`). |
 | **Efficiency** | Deterministic matching with no model call per pair. Gemini runs only at intake, review (top 3, in parallel) and verification, with a fallback model and short deadlines. Cached stats, lazy-loaded 3D, gzip. |
 | **Google services** | Gemini and embeddings on Vertex AI, Firestore, Cloud Storage, Cloud Run, Cloud Build, optional Google Sign-In. |
+
+## Measured results
+
+| Check | Result |
+|---|---|
+| `python -m pytest` | **168 passed**, 96.45% branch coverage (gate: 95%) |
+| `npm test` (node --test) | **14 passed** |
+| `mypy --strict` | 0 errors |
+| `ruff check` / `ruff format --check` | 0 problems |
+| `npm run lint` (ESLint) | 0 problems |
+| `pip-audit -r requirements.txt` | 0 known vulnerabilities |
+| `python scripts/smoke.py <live url>` | 6/6 checks passed |
+| Largest source file | ≤ 200 lines (enforced by a test) |
 
 **Try the main flow:** Report an item → *I lost something* → "black HP laptop charger with a braided cable" at *Library* → submit → open the match → *This is mine* → answer "yellow smiley sticker" and "red velcro tie" → you get a pickup code.
 
@@ -162,7 +176,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv -r requirements-dev
 .venv/bin/uvicorn app.main:app --reload --port 8080      # in-memory store, rule-based agents
 .venv/bin/python -m pytest                                # tests + coverage gate (95%)
 .venv/bin/ruff check app tests && .venv/bin/mypy           # lint + strict type check
-npm ci && npm run lint                                    # ESLint for the web client
+npm ci && npm run check                                   # ESLint + client unit tests
+python scripts/smoke.py http://127.0.0.1:8080            # smoke-test a running server
 ```
 To use Gemini locally: `gcloud auth application-default login`, then set `USE_GEMINI=true GOOGLE_CLOUD_PROJECT=<project>`.
 
