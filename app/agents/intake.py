@@ -84,9 +84,7 @@ class IntakeAgent:
         if result is None:
             return heuristic, "Gemini unavailable, used rule-based extraction."
 
-        merged_keywords = list(
-            dict.fromkeys([k.lower() for k in result.keywords] + heuristic.keywords)
-        )[:16]
+        merged_keywords = list(dict.fromkeys([k.lower() for k in result.keywords] + heuristic.keywords))[:16]
         attributes = ItemAttributes(
             category=result.category,
             title=clean(result.title, 80) or heuristic.title,

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
@@ -22,7 +22,7 @@ class ReportKind(StrEnum):
     FOUND = "found"
 
     @property
-    def opposite(self) -> "ReportKind":
+    def opposite(self) -> ReportKind:
         return ReportKind.FOUND if self is ReportKind.LOST else ReportKind.LOST
 
 
@@ -107,7 +107,7 @@ class ReportPublic(BaseModel):
     has_image: bool
 
     @classmethod
-    def of(cls, report: Report) -> "ReportPublic":
+    def of(cls, report: Report) -> ReportPublic:
         return cls(
             id=report.id,
             kind=report.kind,

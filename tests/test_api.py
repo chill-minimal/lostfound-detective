@@ -24,7 +24,7 @@ def lost_with_match(client):
 
 
 def test_meta_stats_and_health(client):
-    assert client.get("/healthz").json()["status"] == "ok"
+    assert client.get("/api/health").json()["status"] == "ok"
     meta = client.get("/api/meta").json()
     assert "Library" in meta["zones"] and "wallet" in meta["categories"]
     assert client.get("/api/stats").json() == {"lost": 0, "found": 0, "matches": 0, "returned": 0}
@@ -52,7 +52,11 @@ def test_full_recovery_workflow(client):
     finder_code = found["tracking_code"]
     finder_match = client.get(f"/api/reports/{found['report']['id']}", headers={"X-Tracking-Code": finder_code}).json()
     finder_match_id = next(m["id"] for m in finder_match["matches"] if m["status"] == "verified")
-    wrong = client.post(f"/api/matches/{finder_match_id}/handover", headers={"X-Tracking-Code": finder_code}, json={"pickup_code": "ZZZZZZ"})
+    wrong = client.post(
+        f"/api/matches/{finder_match_id}/handover",
+        headers={"X-Tracking-Code": finder_code},
+        json={"pickup_code": "ZZZZZZ"},
+    )
     assert wrong.status_code == 403
     ok = client.post(
         f"/api/matches/{finder_match_id}/handover",
@@ -70,7 +74,9 @@ def test_full_recovery_workflow(client):
 def test_private_details_and_tokens_never_leak(client):
     created = post_report(client, FOUND_CHARGER, hours=1).json()
     board = client.get("/api/board").text
-    owner = client.get(f"/api/reports/{created['report']['id']}", headers={"X-Tracking-Code": created["tracking_code"]}).text
+    owner = client.get(
+        f"/api/reports/{created['report']['id']}", headers={"X-Tracking-Code": created["tracking_code"]}
+    ).text
     for body in (board, owner, str(created)):
         assert "smiley" not in body
         assert "token_hash" not in body
@@ -98,7 +104,9 @@ def test_claim_locks_after_three_wrong_answers(client):
     headers = {"X-Tracking-Code": code}
     client.post(f"/api/matches/{match_id}/claim", headers=headers)
     for expected_left in (2, 1, 0):
-        verdict = client.post(f"/api/matches/{match_id}/verify", headers=headers, json={"answers": ["no idea", "black"]}).json()
+        verdict = client.post(
+            f"/api/matches/{match_id}/verify", headers=headers, json={"answers": ["no idea", "black"]}
+        ).json()
         assert not verdict["passed"] and verdict["attempts_left"] == expected_left
     again = client.post(f"/api/matches/{match_id}/verify", headers=headers, json={"answers": ["sticker", "velcro"]})
     assert again.status_code == 409
@@ -106,7 +114,9 @@ def test_claim_locks_after_three_wrong_answers(client):
 
 def test_verify_requires_questions_first(client):
     _, code, match_id = lost_with_match(client)
-    response = client.post(f"/api/matches/{match_id}/verify", headers={"X-Tracking-Code": code}, json={"answers": ["x"]})
+    response = client.post(
+        f"/api/matches/{match_id}/verify", headers={"X-Tracking-Code": code}, json={"answers": ["x"]}
+    )
     assert response.status_code == 409
 
 

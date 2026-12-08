@@ -62,11 +62,7 @@ class InMemoryRepository:
 
     def matches_for(self, report_id: str) -> list[Match]:
         with self._lock:
-            matches = [
-                m.model_copy(deep=True)
-                for m in self._matches.values()
-                if report_id in (m.lost_id, m.found_id)
-            ]
+            matches = [m.model_copy(deep=True) for m in self._matches.values() if report_id in (m.lost_id, m.found_id)]
         return sorted(matches, key=lambda m: m.score, reverse=True)
 
     def add_notification(self, notification: Notification) -> None:
@@ -115,11 +111,7 @@ class FirestoreRepository:
         return Report.model_validate(snap.to_dict()) if snap.exists else None
 
     def active_reports(self, kind: ReportKind) -> list[Report]:
-        query = (
-            self._col("reports")
-            .where(filter=self._filter("kind", "==", kind.value))
-            .limit(POOL_LIMIT)
-        )
+        query = self._col("reports").where(filter=self._filter("kind", "==", kind.value)).limit(POOL_LIMIT)
         reports = [Report.model_validate(s.to_dict()) for s in query.stream()]
         active = [r for r in reports if r.status is not ReportStatus.RESOLVED]
         return sorted(active, key=lambda r: r.created_at, reverse=True)
@@ -141,24 +133,14 @@ class FirestoreRepository:
         return sorted(found.values(), key=lambda m: m.score, reverse=True)
 
     def add_notification(self, notification: Notification) -> None:
-        self._col("notifications").document(notification.id).set(
-            notification.model_dump(mode="json")
-        )
+        self._col("notifications").document(notification.id).set(notification.model_dump(mode="json"))
 
     def notifications_for(self, report_id: str) -> list[Notification]:
-        query = self._col("notifications").where(
-            filter=self._filter("report_id", "==", report_id)
-        )
+        query = self._col("notifications").where(filter=self._filter("report_id", "==", report_id))
         items = [Notification.model_validate(s.to_dict()) for s in query.stream()]
         return sorted(items, key=lambda n: n.created_at, reverse=True)
 
     def stats(self) -> dict[str, int]:
-        reports = [
-            Report.model_validate(s.to_dict())
-            for s in self._col("reports").limit(POOL_LIMIT * 2).stream()
-        ]
-        matches = [
-            Match.model_validate(s.to_dict())
-            for s in self._col("matches").limit(POOL_LIMIT * 2).stream()
-        ]
+        reports = [Report.model_validate(s.to_dict()) for s in self._col("reports").limit(POOL_LIMIT * 2).stream()]
+        matches = [Match.model_validate(s.to_dict()) for s in self._col("matches").limit(POOL_LIMIT * 2).stream()]
         return _stats(reports, matches)

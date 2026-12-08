@@ -30,7 +30,9 @@ class FakeLLM:
 
 @pytest.fixture
 def settings():
-    return replace(get_settings(), seed_demo=False, use_gemini=False, storage_backend="memory", rate_limit_per_minute=1000)
+    return replace(
+        get_settings(), seed_demo=False, use_gemini=False, storage_backend="memory", rate_limit_per_minute=1000
+    )
 
 
 @pytest.fixture

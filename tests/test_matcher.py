@@ -12,7 +12,9 @@ def make(kind, category, zone="Library", hours_ago=1.0, color="black", brand="hp
         occurred_at=utc_now() - timedelta(hours=hours_ago),
         contact_name="x",
         token_hash="h",
-        attributes=ItemAttributes(category=category, title=" ".join(words), color=color, brand=brand, keywords=list(words)),
+        attributes=ItemAttributes(
+            category=category, title=" ".join(words), color=color, brand=brand, keywords=list(words)
+        ),
     )
 
 

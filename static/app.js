@@ -227,7 +227,7 @@ async function submitReport(event) {
 
   const button = $("#submit-btn");
   setBusy(button, true);
-  $("#result").replaceChildren(h("div", { class: "card panel" }, h("p", { class: "muted", text: "The agents are analysing your report…" })));
+  $("#result").replaceChildren(pendingPanel(Boolean(form.elements.image.files[0])));
   try {
     const result = await api("/api/reports", { method: "POST", body: data });
     const code = `${result.report.id}.${result.tracking_code}`;
@@ -246,6 +246,20 @@ async function submitReport(event) {
   } finally {
     setBusy(button, false);
   }
+}
+
+function pendingPanel(hasPhoto) {
+  const steps = [
+    ["Intake agent", hasPhoto ? "Reading your photo and description…" : "Reading your description…"],
+    ["Matcher agent", "Comparing with every open report…"],
+    ["Notifier agent", "Getting ready to alert both sides…"],
+  ];
+  return h("div", { class: "card panel", "aria-busy": "true" },
+    h("div", { class: "panel-head" }, h("h3", { text: "Agents at work" })),
+    h("ol", { class: "pending" }, steps.map(([agent, text], i) =>
+      h("li", { style: `animation-delay:${i * 1.2}s` },
+        h("span", { class: "dot", "aria-hidden": "true" }),
+        h("span", {}, h("strong", { text: agent }), " ", text)))));
 }
 
 function renderTimeline(trace) {

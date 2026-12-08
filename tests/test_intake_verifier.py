@@ -26,8 +26,18 @@ def test_intake_rules_extract_category_colour_and_brand():
 
 
 def test_intake_uses_gemini_output_and_keeps_rule_keywords():
-    llm = FakeLLM({"IntakeResult": IntakeResult(category=Category.ELECTRONICS, title="HP charger", color="Black",
-                                                  brand="HP", features=["braided cable"], keywords=["adapter"])})
+    llm = FakeLLM(
+        {
+            "IntakeResult": IntakeResult(
+                category=Category.ELECTRONICS,
+                title="HP charger",
+                color="Black",
+                brand="HP",
+                features=["braided cable"],
+                keywords=["adapter"],
+            )
+        }
+    )
     attrs, note = IntakeAgent(llm).analyse(ReportKind.FOUND, "black hp charger", image=b"x", mime_type="image/png")
     assert attrs.title == "HP charger" and attrs.brand == "hp" and attrs.color == "black"
     assert "adapter" in attrs.keywords and "charger" in attrs.keywords
@@ -56,8 +66,12 @@ def test_verifier_rejects_empty_answers():
 
 
 def test_verifier_uses_gemini_questions_and_grade_without_leaking_secret():
-    llm = FakeLLM({"QuestionSet": QuestionSet(questions=["What is stuck on the brick?", "How is the cable tied?"]),
-                   "Grade": Grade(confidence=0.92, rationale="matches")})
+    llm = FakeLLM(
+        {
+            "QuestionSet": QuestionSet(questions=["What is stuck on the brick?", "How is the cable tied?"]),
+            "Grade": Grade(confidence=0.92, rationale="matches"),
+        }
+    )
     verifier = VerifierAgent(llm)
     report = found_report()
     questions = verifier.questions_for(report)

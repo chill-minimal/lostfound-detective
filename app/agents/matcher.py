@@ -7,7 +7,8 @@ cheap to run against every open report and easy to test.
 from __future__ import annotations
 
 import math
-from typing import Final, Iterable
+from collections.abc import Iterable
+from typing import Final
 
 from app.campus import distance_metres
 from app.models import Category, Match, Report, ReportKind, ScoreBreakdown
@@ -35,12 +36,7 @@ def _same_or_unknown(a: str, b: str) -> float:
 
 def _words(report: Report) -> set[str]:
     attrs = report.attributes
-    return (
-        set(attrs.keywords)
-        | tokens(attrs.title)
-        | tokens(" ".join(attrs.features))
-        | tokens(report.description)
-    )
+    return set(attrs.keywords) | tokens(attrs.title) | tokens(" ".join(attrs.features)) | tokens(report.description)
 
 
 class MatcherAgent:

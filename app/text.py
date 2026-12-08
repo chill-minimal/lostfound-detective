@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Final, Iterable
+from collections.abc import Iterable
+from typing import Final
 
 STOPWORDS: Final[frozenset[str]] = frozenset(
     """a an and are as at be by for from has have i in is it its my of on or our
@@ -12,9 +13,28 @@ STOPWORDS: Final[frozenset[str]] = frozenset(
 )
 
 COLORS: Final[tuple[str, ...]] = (
-    "black", "white", "grey", "gray", "silver", "gold", "red", "maroon", "pink",
-    "orange", "yellow", "green", "olive", "teal", "blue", "navy", "purple",
-    "violet", "brown", "beige", "cream", "transparent",
+    "black",
+    "white",
+    "grey",
+    "gray",
+    "silver",
+    "gold",
+    "red",
+    "maroon",
+    "pink",
+    "orange",
+    "yellow",
+    "green",
+    "olive",
+    "teal",
+    "blue",
+    "navy",
+    "purple",
+    "violet",
+    "brown",
+    "beige",
+    "cream",
+    "transparent",
 )
 
 _WORD = re.compile(r"[a-z0-9]+")

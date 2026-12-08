@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -119,7 +119,7 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
         return JSONResponse({"detail": str(exc)}, status_code=exc.status_code)
 
     # ------------------------------------------------------------- read APIs
-    @app.get("/healthz", response_model=Health, include_in_schema=False)
+    @app.get("/api/health", response_model=Health, include_in_schema=False)
     def health() -> Health:
         return Health(status="ok", time=utc_now())
 
@@ -193,15 +193,13 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
     ) -> ReportCreated:
         if not is_known_zone(zone):
             raise HTTPException(422, "Please choose a campus location from the list.")
-        when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=timezone.utc)
+        when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=UTC)
         now = utc_now()
         if when > now + timedelta(hours=1) or when < now - MAX_REPORT_AGE:
             raise HTTPException(422, "The date must be within the last 60 days.")
         secret = clean(private_details, 500)
         if kind is ReportKind.FOUND and len(secret) < 8:
-            raise HTTPException(
-                422, "Add a hidden detail only the owner would know (at least 8 characters)."
-            )
+            raise HTTPException(422, "Add a hidden detail only the owner would know (at least 8 characters).")
 
         data: bytes | None = None
         mime: str | None = None

@@ -20,7 +20,7 @@ class MatchView(BaseModel):
     counterpart: ReportPublic
 
     @classmethod
-    def of(cls, match: Match, counterpart: Report) -> "MatchView":
+    def of(cls, match: Match, counterpart: Report) -> MatchView:
         return cls(
             id=match.id,
             score=match.score,
