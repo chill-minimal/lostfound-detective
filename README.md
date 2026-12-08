@@ -5,6 +5,23 @@ Built for PromptWars × NIAT_KKH, Problem Statement 01: *The Lost & Found Detect
 
 Students lose ID cards, chargers, wallets and bottles every day, and lost and found reports are kept apart, so items rarely get back to their owners. This app connects lost reports with found items by looking at **photos, descriptions, time and place**. It **checks ownership with questions only the real owner can answer**, notifies both sides, and arranges the handover through a **chain of specialised agents**.
 
+## For evaluators (2-minute tour)
+
+| What | Where |
+|---|---|
+| Live app | https://lostfound-detective-963137578131.us-central1.run.app (no sign-in needed) |
+| API docs (OpenAPI) | `/api/docs` · health `/api/health` · found items `/api/board` |
+| Agents | [`app/agents/`](app/agents): `intake.py`, `matcher.py`, `detective.py`, `verifier.py`, `notifier.py`, `coordinator.py` |
+| Gemini + embeddings + failover | [`app/services/llm.py`](app/services/llm.py) |
+| Security (CSP, rate limit) | [`app/security.py`](app/security.py), Google ID-token checks in [`app/auth.py`](app/auth.py) |
+| Colleges and admin roles | [`app/colleges.py`](app/colleges.py) |
+| Tests (64) | [`tests/`](tests) · run `python -m pytest` |
+| Web client | [`static/app.js`](static/app.js), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
+
+**Try the main flow:** Report an item → *I lost something* → "black HP laptop charger with a braided cable" at *Library* → submit → open the match → *This is mine* → answer "yellow smiley sticker" and "red velcro tie" → you get a pickup code.
+
+**Optional features, switched off for judging:** Google Sign-In (`GOOGLE_CLIENT_ID`, `REQUIRE_SIGN_IN`) and per-college access (test college student code `DEMO2026`, admin code `DEMOADMIN`). With sign-in off, everyone uses the demo campus and tracking codes.
+
 ---
 
 ## How it works

@@ -600,7 +600,7 @@ async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("./campus3d.js?v=17");
+      const { createCampus } = await import("./campus3d.js?v=18");
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }

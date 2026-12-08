@@ -91,6 +91,7 @@ body { overflow: hidden; }
 .signin-hint { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: -10px 0 22px; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); }
 .signin-hint p { color: var(--muted); font-size: 13.5px; }
 .signin-slot { min-height: 40px; }
+.static-summary ol, .static-summary ul { display: grid; gap: 8px; padding-left: 22px; list-style: revert; }
 .test-codes { width: 100%; margin-top: 6px; padding: 12px 14px; border: 1px dashed var(--line-2); background: var(--surface-2); font-size: 13.5px; color: var(--fg-2); }
 .test-codes .eyebrow { margin-bottom: 4px; }
 .test-codes code, .callout code, .college-list code { padding: 1px 6px; background: var(--bg); border: 1px solid var(--line-2); color: var(--gold); font: 600 12.5px var(--mono); }

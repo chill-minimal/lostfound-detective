@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#0b0b0c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=17">
-  <script type="module" src="/static/app.js?v=17"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=18">
+  <script type="module" src="/static/app.js?v=18"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -35,7 +35,37 @@
     </aside>
 
     <main id="main" tabindex="-1">
-      <div id="view"></div>
+      <div id="view">
+        <!-- Server-rendered summary: readable without JavaScript (crawlers, AI evaluators); replaced when the app loads. -->
+        <article class="narrow page prose static-summary">
+          <h1>Lost &amp; Found Detective</h1>
+          <p>A campus lost-and-found service run by six AI agents (PromptWars, problem statement 01: The Lost &amp; Found Detective). Students report lost or found items with a photo and description in any language; the agents match reports, verify ownership with questions only the owner can answer, and coordinate the handover with a one-time pickup code.</p>
+          <h2>How to try it</h2>
+          <ol>
+            <li>Open <b>Explore</b> to see found items on a 3D campus map and in a searchable list.</li>
+            <li>Choose <b>Report an item</b> → <b>I lost something</b>, describe an item (for example “black HP laptop charger, Library”) and submit.</li>
+            <li>Open the case: you will see the match, the Detective agent's verdict, and <b>This is mine</b> to answer two ownership questions and get a pickup code.</li>
+          </ol>
+          <h2>Agents</h2>
+          <ul>
+            <li><b>Intake</b>: Gemini reads the photo and description (any language) and extracts category, colour, brand and features, plus a semantic embedding.</li>
+            <li><b>Matcher</b>: scores every open report on category, attributes, meaning, time and campus distance, and explains the score.</li>
+            <li><b>Detective</b>: compares the top candidates side by side, photos included, and confirms or rules out look-alikes.</li>
+            <li><b>Notifier</b>: updates the owner and the finder.</li>
+            <li><b>Verifier</b>: asks questions about the finder's private detail and grades the answers by meaning; three wrong attempts lock the claim.</li>
+            <li><b>Coordinator</b>: runs the pipeline, issues the pickup code and closes the case.</li>
+          </ul>
+          <h2>Built with</h2>
+          <p>Gemini on Vertex AI, Vertex AI embeddings, Firestore, Cloud Storage, Cloud Run, three.js (WebGL), FastAPI. Source: <a href="https://github.com/srinivasa-reddy25/lostfound-detective">github.com/srinivasa-reddy25/lostfound-detective</a>.</p>
+          <h2>Useful links</h2>
+          <ul>
+            <li><a href="/api/docs">Interactive API documentation</a> (OpenAPI)</li>
+            <li><a href="/api/health">Health check</a> · <a href="/api/board">Found items (JSON)</a> · <a href="/api/stats">Statistics (JSON)</a></li>
+            <li><a href="/privacy">Privacy policy</a></li>
+          </ul>
+          <noscript><p><b>JavaScript is off.</b> The interactive app needs JavaScript; everything above describes what it does.</p></noscript>
+        </article>
+      </div>
     </main>
 
     <nav class="tabbar" aria-label="Main">
