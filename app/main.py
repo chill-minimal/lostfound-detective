@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -93,7 +94,11 @@ def build_coordinator(
     )
 
 
-def create_app(settings: Settings | None = None, coordinator: Coordinator | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    coordinator: Coordinator | None = None,
+    background_startup: bool = True,
+) -> FastAPI:
     settings = settings or get_settings()
     coordinator = coordinator or build_coordinator(settings)
     ai_enabled = coordinator.intake.uses_ai
@@ -109,7 +114,8 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-    if settings.seed_demo:
+    def prepare() -> None:
+        """Seed demo data and backfill embeddings without delaying the first response."""
         try:
             added = seed_demo(coordinator)
             if added:
@@ -119,6 +125,12 @@ def create_app(settings: Settings | None = None, coordinator: Coordinator | None
                 logger.info("Backfilled %d semantic embeddings", filled)
         except Exception:
             logger.exception("Demo seeding failed; continuing with an empty board")
+
+    if settings.seed_demo:
+        if background_startup:
+            threading.Thread(target=prepare, name="startup-prep", daemon=True).start()
+        else:
+            prepare()
 
     stats_cache: dict[str, tuple[float, Stats]] = {}
     insights_cache: dict[str, tuple[float, Insights]] = {}

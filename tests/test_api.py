@@ -167,7 +167,7 @@ def test_rate_limiter_window_expires():
 
 
 def test_demo_seed_populates_board(settings, coordinator):
-    seeded = TestClient(create_app(replace(settings, seed_demo=True), coordinator))
+    seeded = TestClient(create_app(replace(settings, seed_demo=True), coordinator, background_startup=False))
     assert len(seeded.get("/api/board").json()) == 6
 
 
