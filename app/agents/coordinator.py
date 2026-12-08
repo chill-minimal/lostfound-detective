@@ -20,6 +20,7 @@ from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
 from app.agents.verifier import MAX_ATTEMPTS, VerifierAgent
+from app.colleges import college_of
 from app.models import (
     AgentEvent,
     ItemAttributes,
@@ -80,6 +81,7 @@ class NewReport:
     private_details: str = ""
     owner_sub: str = ""
     owner_email: str = ""
+    college_id: str = ""
 
 
 @dataclass(slots=True)
@@ -175,12 +177,13 @@ class Coordinator:
             token_hash=hash_token(token),
             owner_sub=new.owner_sub,
             owner_email=new.owner_email,
+            college_id=new.college_id,
             trace=trace,
         )
 
         # 2. Matcher: score every open counterpart report.
         started = time.perf_counter()
-        pool = self.repo.active_reports(new.kind.opposite)
+        pool = self.repo.active_reports(new.kind.opposite, college_of(new.college_id))
         matches = self.matcher.find_matches(report, pool)
         report.trace.append(
             AgentEvent(

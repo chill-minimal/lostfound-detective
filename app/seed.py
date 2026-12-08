@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from app.agents.coordinator import Coordinator, NewReport
+from app.colleges import DEMO_COLLEGE_ID
 from app.models import Category, ItemAttributes, Report, ReportKind, utc_now
 
 _FOUND_ITEMS: tuple[tuple[NewReport, ItemAttributes, float], ...] = (
@@ -134,11 +135,12 @@ _FOUND_ITEMS: tuple[tuple[NewReport, ItemAttributes, float], ...] = (
 
 def seed_demo(coordinator: Coordinator) -> int:
     """Insert demo found items if the store is empty. Returns how many were added."""
-    stats = coordinator.repo.stats()
+    stats = coordinator.repo.stats(DEMO_COLLEGE_ID)
     if stats["lost"] or stats["found"]:
         return 0
     for report, attributes, hours_ago in _FOUND_ITEMS:
         report.occurred_at = utc_now() - timedelta(hours=hours_ago)
+        report.college_id = DEMO_COLLEGE_ID
         coordinator.submit_report(report, attributes=attributes)
     return len(_FOUND_ITEMS)
 

@@ -22,6 +22,7 @@ from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
 from app.agents.verifier import VerifierAgent
 from app.auth import GoogleTokenVerifier, TokenVerifier, User
+from app.colleges import DEMO_COLLEGE_ID, College, CollegeError, CollegeService, Member, Role, college_of
 from app.campus import ZONES, is_known_zone
 from app.config import Settings, get_settings
 from app.models import Category, Match, MatchStatus, Report, ReportKind, ReportPublic, ReportStatus, utc_now
@@ -30,7 +31,12 @@ from app.schemas import (
     ClaimStarted,
     HandoverIn,
     Health,
+    AdminReport,
+    CollegeCreated,
+    CollegeIn,
+    CollegeView,
     Insights,
+    JoinIn,
     MatchView,
     Me,
     Meta,
@@ -154,9 +160,12 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+    colleges = CollegeService(coordinator.repo, settings.admin_emails)
+
     def prepare() -> None:
         """Seed demo data and backfill embeddings without delaying the first response."""
         try:
+            colleges.ensure_demo()
             added = seed_demo(coordinator)
             if added:
                 logger.info("Seeded %d demo reports", added)
@@ -166,7 +175,9 @@ def create_app(
         except Exception:
             logger.exception("Demo seeding failed; continuing with an empty board")
 
-    if settings.seed_demo:
+    if not settings.seed_demo:
+        colleges.ensure_demo()
+    elif settings.seed_demo:
         if background_startup:
             threading.Thread(target=prepare, name="startup-prep", daemon=True).start()
         else:
@@ -178,6 +189,26 @@ def create_app(
     def invalidate_caches() -> None:
         stats_cache.clear()
         insights_cache.clear()
+
+    def view_of(college: College) -> CollegeView:
+        return CollegeView(id=college.id, name=college.name, code=college.code)
+
+    def scope_of(user: User | None) -> str:
+        """Which college's data a request sees: the user's own, or the demo campus."""
+        member = colleges.membership(user)
+        return member.college_id if member else DEMO_COLLEGE_ID
+
+    def cached(cache: dict, key: str, build):  # noqa: ANN001, ANN202
+        hit = cache.get(key)
+        if hit and time.monotonic() - hit[0] < STATS_TTL_SECONDS:
+            return hit[1]
+        fresh = build()
+        cache[key] = (time.monotonic(), fresh)
+        return fresh
+
+    @app.exception_handler(CollegeError)
+    async def college_error(_: Request, exc: CollegeError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
 
     @app.exception_handler(WorkflowError)
     async def workflow_error(_: Request, exc: WorkflowError) -> JSONResponse:
@@ -202,7 +233,24 @@ def create_app(
     def me(user: CurrentUser) -> Me:
         if user is None:
             raise HTTPException(401, "Not signed in.")
-        return Me(email=user.email, name=user.name, picture=user.picture)
+        member = colleges.membership(user)
+        college = coordinator.repo.get_college(member.college_id) if member else None
+        return Me(
+            email=user.email,
+            name=user.name,
+            picture=user.picture,
+            college=view_of(college) if college else None,
+            role=member.role.value if member else None,
+            super_admin=colleges.is_super(user),
+        )
+
+    @app.post("/api/me/college", response_model=Me)
+    def join_college(body: JoinIn, user: CurrentUser) -> Me:
+        if user is None:
+            raise HTTPException(401, "Sign in first.")
+        colleges.join(user, body.code)
+        invalidate_caches()
+        return me(user)
 
     @app.get("/api/me/reports", response_model=list[MyReport])
     def my_reports(user: CurrentUser) -> list[MyReport]:
@@ -219,24 +267,21 @@ def create_app(
         ]
 
     @app.get("/api/stats", response_model=Stats)
-    def stats() -> Stats:
-        cached = stats_cache.get("stats")
-        if cached and time.monotonic() - cached[0] < STATS_TTL_SECONDS:
-            return cached[1]
-        fresh = Stats(**coordinator.repo.stats())
-        stats_cache["stats"] = (time.monotonic(), fresh)
-        return fresh
+    def stats(user: CurrentUser) -> Stats:
+        college_id = scope_of(user)
+        return cached(stats_cache, college_id, lambda: Stats(**coordinator.repo.stats(college_id)))
 
     @app.get("/api/insights", response_model=Insights)
-    def insights() -> Insights:
+    def insights(user: CurrentUser) -> Insights:
         """Where things go missing: open reports per campus zone, plus category mix."""
-        cached = insights_cache.get("insights")
-        if cached and time.monotonic() - cached[0] < STATS_TTL_SECONDS:
-            return cached[1]
+        college_id = scope_of(user)
+        return cached(insights_cache, college_id, lambda: build_insights(college_id))
+
+    def build_insights(college_id: str) -> Insights:
         counts = {zone: {ReportKind.LOST: 0, ReportKind.FOUND: 0} for zone in ZONES}
         categories: Counter[str] = Counter()
         for kind in ReportKind:
-            for report in coordinator.repo.active_reports(kind):
+            for report in coordinator.repo.active_reports(kind, college_id):
                 if report.zone in counts:
                     counts[report.zone][kind] += 1
                 categories[report.attributes.category.value] += 1
@@ -245,16 +290,15 @@ def create_app(
             for z, c in counts.items()
         ]
         busiest = max(zones, key=lambda z: z.lost + z.found)
-        fresh = Insights(
+        return Insights(
             zones=zones,
             categories=dict(categories.most_common()),
             hotspot=busiest.name if busiest.lost + busiest.found else None,
         )
-        insights_cache["insights"] = (time.monotonic(), fresh)
-        return fresh
 
     @app.get("/api/board", response_model=list[ReportPublic])
     def board(
+        user: CurrentUser,
         kind: ReportKind = ReportKind.FOUND,
         category: Category | None = None,
         zone: Annotated[str, Query(max_length=40)] = "",
@@ -262,7 +306,7 @@ def create_app(
     ) -> list[ReportPublic]:
         needle = q.strip().lower()
         items = []
-        for report in coordinator.repo.active_reports(kind):
+        for report in coordinator.repo.active_reports(kind, scope_of(user)):
             if report.status is not ReportStatus.OPEN:
                 continue
             if category and report.attributes.category is not category:
@@ -314,6 +358,9 @@ def create_app(
     ) -> ReportCreated:
         if sign_in_required and user is None:
             raise HTTPException(401, "Sign in with Google to file a report.")
+        member = colleges.membership(user)
+        if sign_in_required and member is None:
+            raise HTTPException(403, "Enter your college code before filing a report.")
         if not is_known_zone(zone):
             raise HTTPException(422, "Please choose a campus location from the list.")
         when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=UTC)
@@ -344,6 +391,7 @@ def create_app(
                 private_details=secret,
                 owner_sub=user.sub if user else "",
                 owner_email=user.email if user else "",
+                college_id=member.college_id if member else DEMO_COLLEGE_ID,
             ),
             image=data,
             mime_type=mime,
@@ -380,6 +428,63 @@ def create_app(
         coordinator.confirm_handover(match_id, access_of(tracking_code, user), body.pickup_code)
         invalidate_caches()
         return Response(status_code=204)
+
+    # ----------------------------------------------------------- admin APIs
+    def require_admin(user: User | None) -> tuple[User, Member | None]:
+        if user is None:
+            raise HTTPException(401, "Sign in first.")
+        member = colleges.membership(user)
+        if not colleges.is_super(user) and not (member and member.role is Role.ADMIN):
+            raise HTTPException(403, "Admins only.")
+        return user, member
+
+    @app.get("/api/admin/colleges", response_model=list[CollegeView])
+    def admin_colleges(user: CurrentUser) -> list[CollegeView]:
+        user, member = require_admin(user)
+        return [view_of(c) for c in coordinator.repo.list_colleges() if colleges.can_view(user, member, c.id)]
+
+    @app.post("/api/admin/colleges", response_model=CollegeCreated, status_code=201)
+    def create_college(body: CollegeIn, user: CurrentUser) -> CollegeCreated:
+        user, _ = require_admin(user)
+        if not colleges.is_super(user):
+            raise HTTPException(403, "Only super admins can create colleges.")
+        college, admin_code = colleges.create(body.name, body.code)
+        return CollegeCreated(college=view_of(college), admin_code=admin_code)
+
+    @app.get("/api/admin/reports", response_model=list[AdminReport])
+    def admin_reports(
+        user: CurrentUser,
+        college_id: Annotated[str, Query(max_length=40)] = "",
+        kind: ReportKind | None = None,
+        status: ReportStatus | None = None,
+        q: Annotated[str, Query(max_length=60)] = "",
+    ) -> list[AdminReport]:
+        user, member = require_admin(user)
+        if not colleges.is_super(user):
+            college_id = member.college_id  # college admins only ever see their own college
+        if college_id and not colleges.can_view(user, member, college_id):
+            raise HTTPException(403, "You can't view that college.")
+        names = {c.id: c.name for c in coordinator.repo.list_colleges()}
+        needle = q.strip().lower()
+        rows = []
+        for report in coordinator.repo.all_reports(college_id or None):
+            if kind and report.kind is not kind:
+                continue
+            if status and report.status is not status:
+                continue
+            text = f"{report.attributes.title} {report.description} {report.contact_name} {report.owner_email}"
+            if needle and needle not in text.lower():
+                continue
+            rows.append(
+                AdminReport(
+                    report=ReportPublic.of(report),
+                    college=names.get(college_of(report.college_id), "Unknown"),
+                    reported_by=report.contact_name,
+                    email=report.owner_email,
+                    matches=len(coordinator.repo.matches_for(report.id)),
+                )
+            )
+        return rows
 
     # ---------------------------------------------------------- web client
     @app.get("/privacy", include_in_schema=False)

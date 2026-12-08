@@ -93,6 +93,7 @@ class Report(BaseModel):
     token_hash: str
     owner_sub: str = ""
     owner_email: str = ""
+    college_id: str = ""
     trace: list[AgentEvent] = Field(default_factory=list)
 
 

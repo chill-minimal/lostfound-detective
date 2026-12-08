@@ -183,14 +183,14 @@ function onCredential({ credential }) {
   const p = decodeJwt(credential);
   state.user = { token: credential, name: p.name || p.email, email: p.email, picture: p.picture || "", exp: p.exp };
   sessionStorage.setItem(AUTH_KEY, JSON.stringify(state.user));
-  renderAccount();
   toast(`Signed in as ${state.user.name}`);
-  route();
+  loadMe().then(() => route());
 }
 
 function signOut() {
   if (window.google?.accounts) google.accounts.id.disableAutoSelect();
   state.user = null;
+  state.me = null;
   sessionStorage.removeItem(AUTH_KEY);
   renderAccount();
   toast("Signed out");
@@ -212,11 +212,13 @@ function accountChip(compact = false) {
   const u = state.user;
   return h("div", { class: `account${compact ? " is-compact" : ""}` },
     u.picture ? h("img", { src: u.picture, alt: "", referrerpolicy: "no-referrer", width: "32", height: "32" }) : h("span", { class: "avatar", text: u.name[0] }),
-    h("div", { class: "account-text" }, h("b", { text: u.name }), h("span", { text: u.email })),
+    h("div", { class: "account-text" }, h("b", { text: u.name }),
+      h("span", { text: state.me?.college ? `${state.me.college.name}${state.me.role === "admin" ? " · admin" : ""}` : u.email })),
     h("button", { type: "button", class: "btn-link", onclick: signOut }, "Sign out"));
 }
 
 function renderAccount() {
+  for (const link of $$('[data-nav="admin"]')) link.hidden = !isAdmin();
   const host = $("#rail-user");
   if (!host) return;
   if (!authEnabled()) { host.replaceChildren(); return; }
@@ -231,9 +233,160 @@ function signInGate(title, why) {
       h("h1", { text: title }),
       h("p", { class: "muted", text: why }),
       slot,
-      h("p", { class: "hint", text: "We only use your name and email. Other students never see them." }))));
+      h("p", { class: "hint", text: "We only use your name and email. Other students never see them." }),
+      testCodesNote())));
   signInButton(slot);
   focusHeading();
+}
+
+// ----------------------------------------------------------------- colleges
+const TEST_CODES = { student: "DEMO2026", admin: "DEMOADMIN" };
+const isAdmin = () => Boolean(state.me && (state.me.super_admin || state.me.role === "admin"));
+
+async function loadMe() {
+  if (!signedIn()) { state.me = null; return null; }
+  try { state.me = await api("/api/me"); } catch { state.me = null; }
+  renderAccount();
+  return state.me;
+}
+
+function testCodesNote() {
+  return h("div", { class: "test-codes" },
+    h("p", { class: "eyebrow", text: "Judging or testing?" }),
+    h("p", {}, "Use the test college. Student code ", h("code", { text: TEST_CODES.student }),
+      ". College admin code ", h("code", { text: TEST_CODES.admin }), " (opens the Admin page for the test college)."));
+}
+
+function renderJoin() {
+  const input = h("input", { id: "college-code", required: true, minlength: "4", maxlength: "40", autocomplete: "off",
+    spellcheck: "false", placeholder: "e.g. DEMO2026", style: "text-transform:uppercase;font-family:var(--mono);letter-spacing:.08em" });
+  const error = h("p", { class: "form-error", role: "alert", hidden: true });
+  const button = h("button", { class: "btn btn-gold btn-lg", type: "submit" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("span", { text: "Join college" }));
+  view.replaceChildren(h("div", { class: "narrow page" },
+    h("div", { class: "panel panel-pad gate" },
+      h("p", { class: "eyebrow", text: `Signed in as ${state.user.email}` }),
+      h("h1", { text: "Enter your college code" }),
+      h("p", { class: "muted", text: "Your reports, matches and the campus map are shared only with people from your college. Your college admin gives you the code." }),
+      h("form", { class: "join-form", onsubmit: async (e) => {
+        e.preventDefault();
+        error.hidden = true;
+        busy(button, true);
+        try {
+          state.me = await api("/api/me/college", { method: "POST", json: { code: input.value.trim() } });
+          renderAccount();
+          toast(`Joined ${state.me.college.name}`);
+          location.hash = state.me.role === "admin" ? "#/admin" : "#/";
+          route();
+        } catch (err) {
+          error.textContent = err.message;
+          error.hidden = false;
+        } finally { busy(button, false); }
+      } }, h("label", { for: "college-code", text: "College code" }), input, error, button),
+      testCodesNote())));
+  input.focus();
+}
+
+// -------------------------------------------------------------------- admin
+async function renderAdmin() {
+  if (!signedIn()) return signInGate("Sign in to open the admin page", "The admin page is for college admins and super admins.");
+  if (!state.me) await loadMe();
+  if (!isAdmin()) {
+    view.replaceChildren(h("div", { class: "narrow page" }, h("div", { class: "panel empty" },
+      h("h1", { text: "Admins only" }),
+      h("p", { text: "Join a college with its admin code to see every report filed there." }),
+      testCodesNote())));
+    return focusHeading();
+  }
+  const f = state.adminFilters ??= { college_id: "", kind: "", status: "", q: "" };
+  const collegeSelect = h("select", { id: "a-college", "aria-label": "College", disabled: !state.me.super_admin,
+    onchange: (e) => { f.college_id = e.target.value; loadRows(); } });
+  const kindSelect = h("select", { "aria-label": "Type", onchange: (e) => { f.kind = e.target.value; loadRows(); } },
+    h("option", { value: "", text: "Lost and found" }), h("option", { value: "lost", text: "Lost" }), h("option", { value: "found", text: "Found" }));
+  const statusSelect = h("select", { "aria-label": "Status", onchange: (e) => { f.status = e.target.value; loadRows(); } },
+    h("option", { value: "", text: "Any status" }), h("option", { value: "open", text: "Open" }),
+    h("option", { value: "matched", text: "Verified, awaiting pickup" }), h("option", { value: "resolved", text: "Returned" }));
+  let timer;
+  const search = h("input", { type: "search", placeholder: "Search item, name or email", value: f.q, "aria-label": "Search",
+    oninput: (e) => { f.q = e.target.value; clearTimeout(timer); timer = setTimeout(loadRows, 250); } });
+  kindSelect.value = f.kind; statusSelect.value = f.status;
+
+  view.replaceChildren(h("div", { class: "wrap page" },
+    h("div", { class: "page-head" },
+      h("div", {},
+        h("p", { class: "eyebrow", text: state.me.super_admin ? "Super admin" : `College admin · ${state.me.college?.name || ""}` }),
+        h("h1", { text: "All reports" }),
+        h("p", { id: "admin-count", text: "Loading…" }))),
+    state.me.super_admin ? collegesPanel() : null,
+    h("div", { class: "admin-tools" }, search, collegeSelect, kindSelect, statusSelect),
+    h("div", { class: "panel table-wrap" }, h("table", { class: "admin-table" },
+      h("thead", {}, h("tr", {}, ["Ref", "Item", "Type", "College", "Location", "Reported by", "Date", "Status", "Matches"].map((t) => h("th", { text: t })))),
+      h("tbody", { id: "admin-rows" })))));
+  focusHeading();
+
+  try {
+    const list = await api("/api/admin/colleges");
+    collegeSelect.replaceChildren(
+      state.me.super_admin ? h("option", { value: "", text: "All colleges" }) : null,
+      ...list.map((c) => h("option", { value: c.id, text: `${c.name} (${c.code})` })));
+    collegeSelect.value = f.college_id;
+    if (state.me.super_admin) paintColleges(list);
+  } catch (err) { toast(err.message); }
+  loadRows();
+
+  async function loadRows() {
+    const params = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
+    const tbody = $("#admin-rows");
+    if (!tbody) return;
+    try {
+      const rows = await api(`/api/admin/reports?${params}`);
+      $("#admin-count").textContent = `${rows.length} ${rows.length === 1 ? "report" : "reports"}`;
+      const tone = { open: "", matched: "badge-amber", resolved: "badge-green" };
+      const statusText = { open: "Open", matched: "Awaiting pickup", resolved: "Returned" };
+      tbody.replaceChildren(...(rows.length ? rows.map((r) => h("tr", {},
+        h("td", { class: "ref", text: ref(r.report.id) }),
+        h("td", {}, h("b", { text: r.report.attributes.title }), h("div", { class: "muted small", text: r.report.description })),
+        h("td", {}, h("span", { class: `badge ${r.report.kind === "lost" ? "badge-red" : "badge-brand"}`, text: r.report.kind })),
+        h("td", { text: r.college }),
+        h("td", { text: r.report.zone }),
+        h("td", {}, h("div", { text: r.reported_by }), h("div", { class: "muted small", text: r.email || "Not signed in" })),
+        h("td", { class: "mono", text: stamp(r.report.created_at) }),
+        h("td", {}, h("span", { class: `badge ${tone[r.report.status]}`, text: statusText[r.report.status] })),
+        h("td", { class: "mono", text: String(r.matches) })))
+        : [h("tr", {}, h("td", { colspan: "9", class: "empty", text: "No reports match these filters." }))]));
+    } catch (err) {
+      tbody.replaceChildren(h("tr", {}, h("td", { colspan: "9", class: "empty", text: err.message })));
+    }
+  }
+}
+
+function collegesPanel() {
+  const name = h("input", { id: "c-name", required: true, minlength: "2", maxlength: "80", placeholder: "College name" });
+  const code = h("input", { id: "c-code", required: true, minlength: "4", maxlength: "20", pattern: "[A-Za-z0-9-]+", placeholder: "Student code, e.g. NIAT-KKH" });
+  const result = h("div", { id: "c-result" });
+  return h("section", { class: "panel panel-pad colleges", "aria-labelledby": "colleges-title" },
+    h("div", { class: "colleges-head" },
+      h("h2", { id: "colleges-title", class: "label", text: "Colleges" }),
+      h("form", { class: "college-form", onsubmit: async (e) => {
+        e.preventDefault();
+        const button = e.currentTarget.querySelector("button");
+        busy(button, true);
+        try {
+          const created = await api("/api/admin/colleges", { method: "POST", json: { name: name.value.trim(), code: code.value.trim().toUpperCase() } });
+          result.replaceChildren(h("div", { class: "callout callout-green" },
+            h("b", { text: `${created.college.name} created. ` }),
+            "Student code ", h("code", { text: created.college.code }), ". Admin code ", h("code", { text: created.admin_code }),
+            " (shown only once, copy it now)."));
+          name.value = ""; code.value = "";
+          renderAdmin();
+        } catch (err) { toast(err.message); } finally { busy(button, false); }
+      } }, name, code, h("button", { class: "btn btn-gold" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("span", { text: "Create college" })))),
+    result,
+    h("ul", { class: "college-list", id: "college-list" }));
+}
+
+function paintColleges(list) {
+  $("#college-list")?.replaceChildren(...list.map((c) =>
+    h("li", {}, h("b", { text: c.name }), h("code", { text: c.code }))));
 }
 
 // --------------------------------------------------------------- my cases
@@ -265,6 +418,7 @@ const ROUTES = [
   [/^#\/case\/([\w-]+)$/, "reports", renderCase],
   [/^#\/reports$/, "reports", renderReports],
   [/^#\/about$/, "about", renderAbout],
+  [/^#\/admin$/, "admin", renderAdmin],
 ];
 
 async function route() {
@@ -282,6 +436,10 @@ async function route() {
     else a.removeAttribute("aria-current");
   }
   $("#main").scrollTo(0, 0);
+  if (signedIn() && state.me && !state.me.college && !state.me.super_admin && nav !== "about") {
+    renderJoin();
+    return;
+  }
   await render(...args, params);
   const heading = $("h1", view);
   document.title = heading ? `${heading.textContent} · Lost & Found Detective` : "Lost & Found Detective";
@@ -320,6 +478,7 @@ async function renderExplore() {
         h("div", { class: "sheet-head" },
           h("div", {},
             h("h1", { id: "sheet-title", text: "Found items" }),
+            h("p", { class: "sheet-college", text: state.me?.college ? state.me.college.name : "Demo campus · sign in with your college code to see yours" }),
             h("p", { class: "sheet-sub", id: "results-label", role: "status", text: "Loading…" })),
           h("a", { class: "btn btn-sm btn-primary", href: "#/report?kind=lost" }, "Lost something?")),
         h("div", { class: "sheet-tools" },
@@ -441,7 +600,7 @@ async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("./campus3d.js?v=16");
+      const { createCampus } = await import("./campus3d.js?v=17");
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }
@@ -998,6 +1157,9 @@ function renderAbout() {
       h("table", { class: "agents-table" },
         h("thead", {}, h("tr", {}, h("th", { text: "Agent" }), h("th", { text: "What it does" }), h("th", { text: "Built with" }))),
         h("tbody", {}, agents.map(([a, b, c]) => h("tr", {}, h("td", {}, h("b", { text: a })), h("td", { text: b }), h("td", { class: "muted", text: c }))))),
+      h("h2", { text: "Colleges and test access" }),
+      h("p", { text: "Every report belongs to one college. After signing in with Google you enter your college code; you only see and match items from your own college. College admins see every report from their college on the Admin page, and super admins create colleges." }),
+      testCodesNote(),
       h("h2", { text: "Privacy and safety" }),
       h("p", { text: "Private details, contact names and tracking codes are never shown publicly. Tracking codes are stored only as hashes. Photos live in a private bucket. Claims are rate limited and lock after three failed attempts. If the AI is unavailable, every step falls back to rule-based logic, so the service keeps working." }),
       h("p", {}, h("a", { class: "btn btn-primary", href: "#/report" }, "Report an item")))));
@@ -1014,6 +1176,7 @@ async function init() {
     state.meta = await api("/api/meta");
     $("#ai-status").textContent = state.meta.ai_enabled ? "Matching online" : "Matching in basic mode";
   } catch { $("#ai-status").textContent = "Status unavailable"; }
+  await loadMe();
   renderAccount();
   window.addEventListener("hashchange", route);
   route();

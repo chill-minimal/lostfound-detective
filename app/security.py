@@ -15,7 +15,8 @@ from starlette.responses import Response
 SECURITY_HEADERS: Final[dict[str, str]] = {
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; "
-        "style-src 'self' https://accounts.google.com/gsi/style; "
+        # Google's sign-in button sets inline styles; scripts stay restricted to self + Google Identity.
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; "
         "script-src 'self' https://accounts.google.com/gsi/client; "
         "connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; "
         "font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

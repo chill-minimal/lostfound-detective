@@ -46,6 +46,12 @@ A private **tracking code** (`report_id.secret`) lets either person reopen their
 - **Case:** a status tracker (Reported → Match found → Verified → Returned), match cards with reasons, the Detective's note and a score breakdown, the claim and handover actions, a persistent pickup code for the verified owner, updates and the agent activity log. It refreshes itself every 15 seconds.
 - **My reports:** every case filed from this device, with live status. Any case can also be opened with its tracking code.
 
+### Colleges and admins
+- **Every report belongs to a college.** After signing in with Google, a user enters their college's code. Matching, the map, the item list and stats only ever include their own college.
+- **College admins** join with their college's admin code and get an **Admin page** listing every report from their college, with filters for type, status and search.
+- **Super admins** (`ADMIN_EMAILS`) create colleges (each gets a student code and a one-time admin code) and can filter across all colleges.
+- **Test college for judges:** student code `DEMO2026`, college admin code `DEMOADMIN`. Both are shown on the sign-in, join and How it works screens.
+
 ### What makes it more than a form
 - **Explainable AI:** every match shows the reasons, a *Why this score?* bar chart for each signal, and the Detective's note in plain words.
 - **Observable agents:** the case timeline records each agent's step with its **latency** (e.g. Intake 5.7 s, Matcher 3 ms, Detective 3.7 s).
@@ -141,5 +147,6 @@ gcloud run deploy lostfound-detective --source . --region us-central1 \
 | `SEED_DEMO` | `true` | Seed demo found items when the store is empty |
 | `GOOGLE_CLIENT_ID` | – | OAuth web client ID; turns on Google Sign-In |
 | `REQUIRE_SIGN_IN` | `false` | `true` makes signing in with Google mandatory to file reports (on in production) |
+| `ADMIN_EMAILS` | – | Comma-separated super-admin emails (create colleges, see every college) |
 
 The interactive API docs are served at `/api/docs`.

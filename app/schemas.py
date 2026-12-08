@@ -99,10 +99,41 @@ class Meta(BaseModel):
     sign_in_required: bool = False
 
 
+class CollegeView(BaseModel):
+    id: str
+    name: str
+    code: str
+
+
 class Me(BaseModel):
     email: str
     name: str
     picture: str
+    college: CollegeView | None
+    role: str | None
+    super_admin: bool
+
+
+class JoinIn(BaseModel):
+    code: str = Field(min_length=4, max_length=40)
+
+
+class CollegeIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    code: str = Field(min_length=4, max_length=20, pattern=r"^[A-Za-z0-9-]+$")
+
+
+class CollegeCreated(BaseModel):
+    college: CollegeView
+    admin_code: str = Field(description="Shown once. Share it with the college's admins.")
+
+
+class AdminReport(BaseModel):
+    report: ReportPublic
+    college: str
+    reported_by: str
+    email: str
+    matches: int
 
 
 class MyReport(BaseModel):

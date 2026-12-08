@@ -38,6 +38,7 @@ class Settings:
     match_threshold: float
     google_client_id: str = ""
     require_sign_in: bool = False
+    admin_emails: frozenset[str] = frozenset()
 
     @property
     def use_cloud_storage(self) -> bool:
@@ -64,4 +65,5 @@ def get_settings() -> Settings:
         match_threshold=float(os.environ.get("MATCH_THRESHOLD", "0.55")),
         google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""),
         require_sign_in=_flag("REQUIRE_SIGN_IN", default=False),
+        admin_emails=frozenset(e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()),
     )

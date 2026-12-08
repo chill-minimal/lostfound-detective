@@ -29,7 +29,10 @@ def bearer(name: str) -> dict[str, str]:
 @pytest.fixture
 def secured(settings, coordinator):
     enabled = replace(settings, google_client_id="client.apps", require_sign_in=True)
-    return TestClient(create_app(enabled, coordinator, verifier=FakeVerifier()))
+    client = TestClient(create_app(enabled, coordinator, verifier=FakeVerifier()))
+    for who in ("asha", "ravi"):
+        assert client.post("/api/me/college", headers=bearer(who), json={"code": "DEMO2026"}).status_code == 200
+    return client
 
 
 def file(client, data, who=None, hours=2.0):
