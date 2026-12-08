@@ -73,6 +73,7 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 ---
 
 ## Security
+- **Google Sign-In (mandatory in production).** ID tokens from Google Identity Services are verified on the server (signature, audience, issuer, expiry, verified email). Reports belong to the signed-in account, which can open and act on them from any device. Other accounts get 403, and names and emails are never shown publicly.
 - **Secrets never leave the server.** Finders' hidden details, contact data and token hashes are excluded from every response model (`ReportPublic`). Tests check that they don't leak.
 - **Capability tokens.** Tracking codes are 192-bit random values. Only their SHA-256 hash is stored, and comparisons use `hmac.compare_digest`. Codes travel in an `X-Tracking-Code` header, never in URLs.
 - **Authorisation on every action.** Only the owner of the lost report can claim. Only the finder can confirm a handover. Wrong pickup codes are rejected.
@@ -138,5 +139,7 @@ gcloud run deploy lostfound-detective --source . --region us-central1 \
 | `MATCH_THRESHOLD` | `0.55` | Minimum match score to propose a match |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Write requests per client per minute |
 | `SEED_DEMO` | `true` | Seed demo found items when the store is empty |
+| `GOOGLE_CLIENT_ID` | – | OAuth web client ID; turns on Google Sign-In |
+| `REQUIRE_SIGN_IN` | `false` | `true` makes signing in with Google mandatory to file reports (on in production) |
 
 The interactive API docs are served at `/api/docs`.
