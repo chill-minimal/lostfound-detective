@@ -23,6 +23,7 @@ from app.api.web import STATIC_DIR
 from app.auth import GoogleTokenVerifier, TokenVerifier
 from app.colleges import CollegeError, CollegeService
 from app.config import Settings, get_settings
+from app.guards import RequestIdMiddleware, SameOriginMiddleware, unexpected_error
 from app.security import (
     BodySizeLimitMiddleware,
     RateLimiter,
@@ -131,8 +132,11 @@ def create_app(
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes + 64 * 1024)
     app.add_middleware(SecurityHeadersMiddleware, csp=content_security_policy(sign_in=ctx.sign_in_enabled))
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    app.add_middleware(SameOriginMiddleware)
+    app.add_middleware(RequestIdMiddleware)
     app.add_exception_handler(CollegeError, _college_error)
     app.add_exception_handler(WorkflowError, _workflow_error)
+    app.add_exception_handler(Exception, unexpected_error)
     for router in ROUTERS:
         app.include_router(router)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

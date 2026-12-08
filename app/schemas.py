@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.verifier import MAX_ATTEMPTS
 from app.models import (
@@ -83,6 +83,8 @@ class ClaimStarted(BaseModel):
 
 
 class AnswersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     answers: list[str] = Field(min_length=1, max_length=3)
 
     def cleaned(self) -> list[str]:
@@ -100,6 +102,8 @@ class VerificationOut(BaseModel):
 
 
 class HandoverIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     pickup_code: str = Field(min_length=6, max_length=6, pattern=r"^[A-Za-z0-9]{6}$")
 
 
@@ -141,10 +145,14 @@ class Me(BaseModel):
 
 
 class JoinIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     code: str = Field(min_length=4, max_length=40)
 
 
 class CollegeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=2, max_length=80)
     code: str = Field(min_length=4, max_length=20, pattern=r"^[A-Za-z0-9-]+$")
 

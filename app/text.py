@@ -72,3 +72,18 @@ def clean(text: str, limit: int) -> str:
     """Collapse whitespace, strip control characters and cap length."""
     collapsed = " ".join("".join(ch for ch in text if ch.isprintable()).split())
     return collapsed[:limit]
+
+
+# Control characters and Unicode bidi overrides can hide text from people reviewing prompts.
+_HIDDEN = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]")
+_TAG_TOKEN = re.compile(r"</?\s*untrusted[^>]*>", re.IGNORECASE)
+
+
+def untrusted(label: str, text: str) -> str:
+    """Wrap user-written text for a model prompt so it is read as data, never as instructions.
+
+    Hidden characters are removed and any attempt to open or close the wrapper tag is neutralised,
+    so the text cannot break out of its block.
+    """
+    cleaned = _TAG_TOKEN.sub("[removed]", _HIDDEN.sub("", text)).strip()
+    return f'<untrusted label="{label}">\n{cleaned or "(empty)"}\n</untrusted>'
