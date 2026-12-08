@@ -441,7 +441,7 @@ async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("./campus3d.js?v=15");
+      const { createCampus } = await import("./campus3d.js?v=16");
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }
@@ -965,8 +965,13 @@ async function renderReports() {
       $(`#t-${c.id}`).replaceWith(media(d.report, "thumb"));
       if (c.title !== d.report.attributes.title) saveCase({ ...c, title: d.report.attributes.title, kind: d.report.kind });
     } catch (err) {
+      if (err.status === 404) { // the report no longer exists: drop it from this device
+        forgetCase(c.id);
+        $(`#s-${c.id}`)?.closest("li")?.remove();
+        return;
+      }
       const badge = $(`#s-${c.id}`);
-      if (badge) { badge.className = "badge badge-red"; badge.textContent = err.status === 403 || err.status === 404 ? "Unavailable" : "Offline"; }
+      if (badge) { badge.className = "badge badge-red"; badge.textContent = err.status === 403 ? "No access" : "Offline"; }
     }
   }));
 }
