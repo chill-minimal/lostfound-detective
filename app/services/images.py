@@ -57,9 +57,9 @@ class CloudStorageImageStore:
     """Private bucket; images are streamed through the API, never made public."""
 
     def __init__(self, bucket_name: str, project_id: str) -> None:
-        from google.cloud import storage  # lazy import
+        from google.cloud.storage import Client  # lazy import: tests never need the SDK
 
-        self._bucket = storage.Client(project=project_id or None).bucket(bucket_name)
+        self._bucket = Client(project=project_id or None).bucket(bucket_name)
 
     def put(self, data: bytes, mime_type: str) -> str:
         image_id = new_id("img")
