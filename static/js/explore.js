@@ -1,9 +1,13 @@
 // Explore: the 3D campus, the found-items sheet with search and filters, and the item preview.
 
-import { authEnabled } from "./auth.js?v=20";
-import { $, $$, api, focusHeading, h, media, state, svg, view } from "./core.js?v=20";
-import { label, ref, stamp } from "./format.js?v=20";
+import { authEnabled } from "./auth.js";
+import { $, $$, api, focusHeading, h, media, state, svg, view } from "./core.js";
+import { label, ref, stamp } from "./format.js";
 
+/** The WebGL campus bundle, loaded only when Explore opens (cache-busted per release). */
+const CAMPUS_BUNDLE = "../campus3d.js?v=21";
+
+/** @type {string[][]} campus roads drawn between zones */
 export const ROADS = [
   ["Main Gate", "Admin Block"],
   ["Admin Block", "Library"],
@@ -20,6 +24,10 @@ export const ROADS = [
   ["Academic Block B", "Boys Hostel"],
 ];
 
+/**
+ * Move the results sheet between its peek, half and full positions.
+ * @param {string} stateName
+ */
 export function setSheet(stateName) {
   const sheet = $("#sheet");
   if (!sheet) return;
@@ -27,6 +35,7 @@ export function setSheet(stateName) {
   $(".sheet-handle", sheet)?.setAttribute("aria-expanded", String(stateName === "full"));
 }
 
+/** The Explore screen: 3D campus plus the searchable list of found items. */
 export async function renderExplore() {
   view.replaceChildren(
     h(
@@ -92,7 +101,7 @@ export async function renderExplore() {
               maxlength: "60",
               value: state.filters.q,
               onfocus: () => setSheet("full"),
-              oninput: (e) => {
+              oninput: (/** @type {Event & { target: HTMLInputElement }} */ e) => {
                 state.filters.q = e.target.value;
                 renderResults();
               },
@@ -101,7 +110,7 @@ export async function renderExplore() {
           h("label", { for: "f-category", class: "sr-only", text: "Category" }),
           h("select", {
             id: "f-category",
-            onchange: (e) => {
+            onchange: (/** @type {Event & { target: HTMLSelectElement }} */ e) => {
               state.filters.category = e.target.value;
               renderResults();
             },
@@ -151,6 +160,10 @@ export async function renderExplore() {
   renderResults();
 }
 
+/**
+ * Found items that pass the search box, category and zone filters, in the chosen order.
+ * @returns {import("./types.js").Report[]}
+ */
 export function filtered() {
   const { q, category, zone } = state.filters;
   const needle = q.trim().toLowerCase();
@@ -162,13 +175,15 @@ export function filtered() {
       const hay = `${it.attributes.title} ${it.description} ${it.attributes.keywords.join(" ")} ${it.attributes.color} ${it.attributes.brand} ${ref(it.id)}`;
       return hay.toLowerCase().includes(needle);
     })
-    .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
+    .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
 }
 
+/** Repaint the list, the category filter counts and the empty state. */
 export function renderResults() {
   const { category, zone } = state.filters;
   const base = state.items;
-  const byCat = (c) => base.filter((it) => it.attributes.category === c && (!zone || it.zone === zone)).length;
+  const byCat = (/** @type {string} */ c) =>
+    base.filter((it) => it.attributes.category === c && (!zone || it.zone === zone)).length;
   const select = $("#f-category");
   select.replaceChildren(
     h("option", { value: "", text: "All types" }),
@@ -217,6 +232,10 @@ export function renderResults() {
   );
 }
 
+/**
+ * Show one found item in the preview sheet.
+ * @param {import("./types.js").Report} it
+ */
 export function openItem(it) {
   const dlg = $("#item-dialog");
   const a = it.attributes;
@@ -266,6 +285,7 @@ export function openItem(it) {
   dlg.showModal();
 }
 
+/** Load the 3D campus once and refresh its per-zone counts. */
 export async function drawCampus() {
   if (!state.insights) return;
   const zones = state.insights.zones;
@@ -292,24 +312,29 @@ export async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("../campus3d.js?v=20");
+      /** @type {import("./types.js").CampusModule} */
+      const { createCampus } = await import(CAMPUS_BUNDLE);
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, {
         roads: ROADS,
-        onSelect: (name) => {
+        onSelect: (/** @type {string} */ name) => {
           setZone(name);
           setSheet("peek");
         },
       });
     }
-    state.campus.update(zones);
-    state.campus.setActive(state.filters.zone);
+    state.campus?.update(zones);
+    state.campus?.setActive(state.filters.zone);
     host.classList.add("is-ready");
   } catch {
     host.classList.add("is-unavailable"); // no WebGL: the location chips still filter
   }
 }
 
+/**
+ * Filter by campus zone (clicking the active zone clears the filter).
+ * @param {string} name
+ */
 export function setZone(name) {
   state.filters.zone = name;
   state.campus?.setActive(name);

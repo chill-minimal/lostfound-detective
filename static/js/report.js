@@ -1,13 +1,17 @@
 // Report flow: three short steps, photo shrinking in the browser, and inline validation.
 
-import { authEnabled, signInButton, signInGate, signedIn } from "./auth.js?v=20";
-import { saveCase } from "./cases-store.js?v=20";
-import { $, api, busy, h, state, svg, view } from "./core.js?v=20";
-import { localInput } from "./format.js?v=20";
-import { field, photoPicker, validateStep } from "./report-fields.js?v=20";
+import { authEnabled, signInButton, signInGate, signedIn } from "./auth.js";
+import { $, h, state, svg, view } from "./core.js";
+import { localInput } from "./format.js";
+import { field, photoPicker, validateStep } from "./report-fields.js";
+import { submit } from "./report-submit.js";
 
 export const STEPS = ["Item", "Where & when", "Your details"];
 
+/**
+ * The three-step report form.
+ * @param {URLSearchParams} params `kind=found` and `item=<id>` prefill it
+ */
 export async function renderReport(params) {
   const kind = params.get("kind") === "found" ? "found" : "lost";
   if (state.meta.sign_in_required && !signedIn()) {
@@ -17,8 +21,9 @@ export async function renderReport(params) {
     );
   }
   const fromItem = state.items.find((it) => it.id === params.get("item"));
+  /** @type {import("./types.js").Draft} */
   const draft = {
-    kind,
+    kind: /** @type {import("./types.js").Kind} */ (kind),
     description: fromItem ? `${fromItem.attributes.title}. ` : "",
     zone: fromItem ? fromItem.zone : "",
     when: localInput(new Date()),
@@ -66,7 +71,7 @@ export async function renderReport(params) {
             value: v,
             checked: draft.kind === v,
             onchange: () => {
-              draft.kind = v;
+              draft.kind = /** @type {import("./types.js").Kind} */ (v);
               history.replaceState(null, "", `#/report?kind=${v}`);
               paint();
             },
@@ -97,7 +102,7 @@ export async function renderReport(params) {
                 ? "e.g. Blue steel water bottle with a dent on the cap"
                 : "e.g. Black HP laptop charger with a braided cable",
               "aria-describedby": "description-hint",
-              oninput: (e) => {
+              oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
                 draft.description = e.target.value;
               },
             },
@@ -123,7 +128,7 @@ export async function renderReport(params) {
               {
                 id: "zone",
                 required: true,
-                onchange: (e) => {
+                onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
                   draft.zone = e.target.value;
                 },
               },
@@ -142,7 +147,7 @@ export async function renderReport(params) {
               required: true,
               value: draft.when,
               max: localInput(new Date()),
-              oninput: (e) => {
+              oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
                 draft.when = e.target.value;
               },
             }),
@@ -158,7 +163,7 @@ export async function renderReport(params) {
             maxlength: "120",
             value: draft.spot,
             placeholder: isFound ? "e.g. Handed to the library front desk" : "e.g. 2nd floor reading hall",
-            oninput: (e) => {
+            oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
               draft.spot = e.target.value;
             },
           }),
@@ -180,7 +185,7 @@ export async function renderReport(params) {
             maxlength: "60",
             autocomplete: "name",
             value: draft.name,
-            oninput: (e) => {
+            oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
               draft.name = e.target.value;
             },
           }),
@@ -199,7 +204,7 @@ export async function renderReport(params) {
                   minlength: "8",
                   maxlength: "500",
                   placeholder: "e.g. The lock screen shows a cat; there's a crack near the charging port",
-                  oninput: (e) => {
+                  oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
                     draft.secret = e.target.value;
                   },
                 },
@@ -262,7 +267,7 @@ export async function renderReport(params) {
       "form",
       {
         novalidate: true,
-        onsubmit: async (e) => {
+        onsubmit: async (/** @type {import("./types.js").UiEvent} */ e) => {
           e.preventDefault();
           if (!validateStep(form, error, draft)) return;
           if (step < 2) {
@@ -289,32 +294,39 @@ export async function renderReport(params) {
         : null;
     // replaceChildren would print "null" for skipped parts, so drop them first.
     root.replaceChildren(
-      ...[
-        h(
-          "div",
-          { class: "page-head" },
+      .../** @type {HTMLElement[]} */ (
+        [
           h(
             "div",
-            {},
-            h("h1", { text: isFound ? "Report a found item" : "Report a lost item" }),
-            h("p", {
-              text: signedIn()
-                ? `Filing as ${state.user.name}. It will appear in My cases on any device.`
-                : "You'll get a tracking code to follow up on this report.",
-            }),
+            { class: "page-head" },
+            h(
+              "div",
+              {},
+              h("h1", { text: isFound ? "Report a found item" : "Report a lost item" }),
+              h("p", {
+                text: signedIn()
+                  ? `Filing as ${state.user?.name}. It will appear in My cases on any device.`
+                  : "You'll get a tracking code to follow up on this report.",
+              }),
+            ),
           ),
-        ),
-        signInHint,
-        step === 0 ? kindSwitch : null,
-        stepsEl,
-        h("div", { class: "panel panel-pad" }, form),
-      ].filter(Boolean),
+          signInHint,
+          step === 0 ? kindSwitch : null,
+          stepsEl,
+          h("div", { class: "panel panel-pad" }, form),
+        ].filter(Boolean)
+      ),
     );
     const slot = $(".signin-slot", root);
     if (slot) signInButton(slot, 220);
     $("textarea, select, input:not([type=radio]):not([type=file])", form)?.focus({ preventScroll: true });
   }
 
+  /**
+   * @param {string} name
+   * @param {string} value
+   * @param {number | null} goTo step to edit, or null when not editable
+   */
   function reviewRow(name, value, goTo) {
     return [
       h("dt", { text: name }),
@@ -337,42 +349,4 @@ export async function renderReport(params) {
   }
 
   paint();
-}
-
-export async function submit(draft, button, error) {
-  busy(button, true);
-  const data = new FormData();
-  data.set("kind", draft.kind);
-  data.set("description", draft.description.trim());
-  data.set("zone", draft.zone);
-  data.set("occurred_at", new Date(draft.when).toISOString());
-  data.set("contact_name", draft.name.trim());
-  if (draft.spot.trim()) data.set("location_detail", draft.spot.trim());
-  if (draft.kind === "found") data.set("private_details", draft.secret.trim());
-  if (draft.file) data.set("image", draft.file);
-
-  const status = h("p", {
-    class: "hint",
-    role: "status",
-    text: `Checking it against every open ${draft.kind === "lost" ? "found" : "lost"} report. This usually takes under 10 seconds.`,
-  });
-  button.closest(".form-nav").after(status);
-  button.lastChild.textContent = "Submitting…";
-  try {
-    const res = await api("/api/reports", { method: "POST", body: data });
-    saveCase({
-      id: res.report.id,
-      token: res.tracking_code,
-      kind: res.report.kind,
-      title: res.report.attributes.title,
-      created: res.report.created_at,
-    });
-    location.hash = `#/case/${res.report.id}?new=1`;
-  } catch (err) {
-    status.remove();
-    button.lastChild.textContent = "Submit report";
-    busy(button, false);
-    error.textContent = err.message;
-    error.hidden = false;
-  }
 }

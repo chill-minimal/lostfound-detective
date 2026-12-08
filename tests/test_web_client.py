@@ -154,15 +154,19 @@ def test_pages_have_no_inline_scripts_handlers_or_styles(name):
 
 
 # --------------------------------------------------------------- asset wiring
-def test_every_module_import_resolves_with_one_cache_version():
-    versions: set[str] = set()
+def test_every_module_import_resolves():
     for module in MODULES:
-        for target, version in re.findall(r'from "\./([\w-]+\.js)\?v=(\d+)"', module.read_text(encoding="utf-8")):
+        for target in re.findall(r'from "\./([\w-]+\.js)"', module.read_text(encoding="utf-8")):
             assert (STATIC_DIR / "js" / target).is_file(), f"{module.name} imports missing {target}"
-            versions.add(version)
+
+
+def test_entry_assets_share_one_cache_version():
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    versions.update(re.findall(r"/static/[\w/.-]+\?v=(\d+)", html))
-    assert len(versions) == 1, f"mixed cache versions: {versions}"
+    assert len(set(re.findall(r"/static/[\w/.-]+\?v=(\d+)", html))) == 1
+
+
+def test_client_modules_are_revalidated_on_every_load(client):
+    assert client.get("/static/js/core.js").headers["cache-control"] == "no-cache"
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -176,7 +180,7 @@ def test_static_references_are_served(client, name):
 
 def test_lazy_3d_bundle_exists_where_explore_imports_it():
     explore = (STATIC_DIR / "js" / "explore.js").read_text(encoding="utf-8")
-    target = re.search(r'import\("\.\./([\w.]+)\?v=\d+"\)', explore)
+    target = re.search(r'CAMPUS_BUNDLE = "\.\./([\w.]+)\?v=\d+"', explore)
     assert target is not None
     assert (STATIC_DIR / target.group(1)).is_file()
 

@@ -1,7 +1,16 @@
 // Report form fields: labelled inputs, the photo picker (shrunk in the browser) and step validation.
 
-import { $, $$, h, svg, toast } from "./core.js?v=20";
+import { $, $$, h, svg, toast } from "./core.js";
+import { errorMessage } from "./format.js";
 
+/**
+ * A labelled form field, with an optional hint linked through aria-describedby.
+ * @param {string} id
+ * @param {string} text label text
+ * @param {HTMLElement} control
+ * @param {string | Node | null} [hint] text or a small element (e.g. a privacy note)
+ * @param {boolean} [required]
+ */
 export function field(id, text, control, hint, required = false) {
   const hintId = hint ? `${id}-hint` : null;
   if (hintId && !control.getAttribute("aria-describedby")) control.setAttribute("aria-describedby", hintId);
@@ -21,6 +30,11 @@ export function field(id, text, control, hint, required = false) {
   );
 }
 
+/**
+ * The optional photo picker with a live preview.
+ * @param {import("./types.js").Draft} draft
+ * @returns {HTMLElement}
+ */
 export function photoPicker(draft) {
   const preview = h(
     "div",
@@ -47,15 +61,15 @@ export function photoPicker(draft) {
     id: "photo",
     accept: "image/jpeg,image/png,image/webp",
     "aria-label": "Photo of the item (optional)",
-    onchange: async (e) => {
-      const file = e.target.files[0];
+    onchange: async (/** @type {import("./types.js").UiEvent} */ e) => {
+      const file = e.target.files?.[0];
       if (!file) return;
       try {
         draft.file = await shrinkImage(file);
         const holder = input.closest(".drop");
-        holder.replaceWith(photoPicker(draft));
+        holder?.replaceWith(photoPicker(draft));
       } catch (err) {
-        toast(err.message);
+        toast(errorMessage(err));
       }
     },
   });
@@ -66,6 +80,11 @@ export function photoPicker(draft) {
 }
 
 /** Downscale big photos in the browser: faster uploads, smaller storage, same AI accuracy. */
+/**
+ * Downscale large photos in the browser (max side 1600 px, JPEG) before upload.
+ * @param {File} file
+ * @returns {Promise<File>}
+ */
 export async function shrinkImage(file) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
     throw new Error("Please choose a JPEG, PNG or WebP photo.");
@@ -77,12 +96,20 @@ export async function shrinkImage(file) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  /** @type {Blob | null} */
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
   if (!blob || blob.size > 5 * 1024 * 1024) throw new Error("That photo is too large. Try a smaller one.");
   return new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" });
 }
 
+/**
+ * Check the visible step; mark invalid fields and focus the first one.
+ * @param {HTMLElement} form
+ * @param {HTMLElement} error
+ * @param {import("./types.js").Draft} draft
+ * @returns {boolean}
+ */
 export function validateStep(form, error, draft) {
   error.hidden = true;
   let first = null;

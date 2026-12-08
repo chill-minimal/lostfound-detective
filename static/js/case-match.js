@@ -1,9 +1,10 @@
 // Case view, match card: explained scores, the detective's verdict, and the ownership check.
 
-import { renderCase } from "./case.js?v=20";
-import { $, api, busy, h, media, state, toast } from "./core.js?v=20";
-import { ago, pct } from "./format.js?v=20";
+import { renderCase } from "./case.js";
+import { $, api, busy, h, media, state, toast } from "./core.js";
+import { ago, errorMessage, pct } from "./format.js";
 
+/** @type {[string, string][]} score signals and their labels */
 export const SIGNALS = [
   ["category", "Category"],
   ["attributes", "Colour & brand"],
@@ -12,20 +13,32 @@ export const SIGNALS = [
   ["time", "Timing"],
   ["location", "Distance"],
 ];
+/** @type {Record<string, [string, string]>} verdict label and badge style */
 export const VERDICT = {
   same: ["Same item", "badge-green"],
   possibly_same: ["Possibly the same", "badge-amber"],
   different: ["Different item", "badge-red"],
 };
 
+/**
+ * One candidate match: score bars, reasons, the detective's verdict and the next action.
+ * @param {import("./types.js").Match} m
+ * @param {string} id the viewer's report ID
+ * @param {import("./types.js").SavedCase} saved
+ * @param {boolean} isLost whether the viewer reported the item lost
+ */
 export function matchRow(m, id, saved, isLost) {
   const c = m.counterpart;
+  /** @type {HTMLElement[]} */
   const actions = [];
   if (isLost && (m.status === "proposed" || m.status === "verifying")) {
     actions.push(
       h(
         "button",
-        { class: "btn btn-primary", onclick: (e) => startClaim(m, id, saved, e.currentTarget) },
+        {
+          class: "btn btn-primary",
+          onclick: (/** @type {import("./types.js").UiEvent} */ e) => startClaim(m, id, saved, e.currentTarget),
+        },
         "This is mine",
       ),
       h("span", { class: "hint", text: `${m.attempts_left} ${m.attempts_left === 1 ? "attempt" : "attempts"} left` }),
@@ -44,7 +57,7 @@ export function matchRow(m, id, saved, isLost) {
         "form",
         {
           class: "handover",
-          onsubmit: async (e) => {
+          onsubmit: async (/** @type {import("./types.js").UiEvent} */ e) => {
             e.preventDefault();
             const btn = e.currentTarget.querySelector("button");
             busy(btn, true);
@@ -57,7 +70,7 @@ export function matchRow(m, id, saved, isLost) {
               toast("Handover confirmed. Thank you!");
               renderCase(id);
             } catch (err) {
-              toast(err.message);
+              toast(errorMessage(err));
               busy(btn, false);
             }
           },
@@ -74,12 +87,12 @@ export function matchRow(m, id, saved, isLost) {
   } else if (!isLost && (m.status === "proposed" || m.status === "verifying")) {
     actions.push(h("span", { class: "hint", text: "Waiting for the owner to verify." }));
   }
-  const statusBadge = {
+  const statusBadge = /** @type {Record<string, [string, string]>} */ ({
     verified: ["Verified", "badge-green"],
     returned: ["Returned", "badge-green"],
     locked: ["Locked", "badge-red"],
     verifying: ["Verifying", "badge-amber"],
-  }[m.status];
+  })[m.status];
 
   return h(
     "article",
@@ -139,10 +152,10 @@ export function matchRow(m, id, saved, isLost) {
             h("span", { text: name }),
             h(
               "span",
-              { class: "bar", role: "img", "aria-label": `${name}: ${pct(m.breakdown[k])}%` },
-              h("i", { style: `width:${pct(m.breakdown[k])}%` }),
+              { class: "bar", role: "img", "aria-label": `${name}: ${pct(m.breakdown[k] ?? 0)}%` },
+              h("i", { style: `width:${pct(m.breakdown[k] ?? 0)}%` }),
             ),
-            h("span", { class: "v", text: `${pct(m.breakdown[k])}%` }),
+            h("span", { class: "v", text: `${pct(m.breakdown[k] ?? 0)}%` }),
           ]),
         ),
       ),
@@ -158,9 +171,17 @@ export function matchRow(m, id, saved, isLost) {
   );
 }
 
+/**
+ * Ask for ownership questions and open the verification dialog.
+ * @param {import("./types.js").Match} m
+ * @param {string} id
+ * @param {import("./types.js").SavedCase} saved
+ * @param {HTMLElement} button
+ */
 export async function startClaim(m, id, saved, button) {
   busy(button, true);
   try {
+    /** @type {{ questions: string[] }} */
     const { questions } = await api(`/api/matches/${encodeURIComponent(m.id)}/claim`, {
       method: "POST",
       token: saved.token,
@@ -180,12 +201,16 @@ export async function startClaim(m, id, saved, button) {
     );
     $("#verify-dialog").showModal();
   } catch (err) {
-    toast(err.message);
+    toast(errorMessage(err));
   } finally {
     busy(button, false);
   }
 }
 
+/**
+ * Send the answers; on success show the pickup code, otherwise the attempts left.
+ * @param {SubmitEvent} e
+ */
 export async function submitAnswers(e) {
   e.preventDefault();
   const claim = state.claim;
@@ -223,7 +248,7 @@ export async function submitAnswers(e) {
         }, 1800);
     }
   } catch (err) {
-    error.textContent = err.message;
+    error.textContent = errorMessage(err);
     error.hidden = false;
   } finally {
     busy(button, false);

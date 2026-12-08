@@ -1,7 +1,7 @@
 // How it works: the agents, colleges and test access, privacy.
 
-import { testCodesNote } from "./admin.js?v=20";
-import { focusHeading, h, view } from "./core.js?v=20";
+import { testCodesNote } from "./admin.js";
+import { focusHeading, h, view } from "./core.js";
 
 export function renderAbout() {
   const agents = [

@@ -17,3 +17,5 @@ eslint.config.js
 AGENTS.md
 .prettierrc.json
 .prettierignore
+jsconfig.json
+types

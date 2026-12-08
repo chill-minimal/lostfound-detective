@@ -1,14 +1,18 @@
 // Hash router: maps #/paths to screens, marks the active nav item and moves focus for screen readers.
 
-import { renderAbout } from "./about.js?v=20";
-import { renderAdmin, renderJoin } from "./admin.js?v=20";
-import { signedIn } from "./auth.js?v=20";
-import { renderCase } from "./case.js?v=20";
-import { $, $$, state, view } from "./core.js?v=20";
-import { renderExplore } from "./explore.js?v=20";
-import { renderReports } from "./my-cases.js?v=20";
-import { renderReport } from "./report.js?v=20";
+import { renderAbout } from "./about.js";
+import { renderAdmin, renderJoin } from "./admin.js";
+import { signedIn } from "./auth.js";
+import { renderCase } from "./case.js";
+import { $, $$, state, view } from "./core.js";
+import { renderExplore } from "./explore.js";
+import { renderReports } from "./my-cases.js";
+import { renderReport } from "./report.js";
 
+/**
+ * Each route: pattern for the hash, the nav item it highlights, and the screen renderer.
+ * @type {[RegExp, string, (...args: any[]) => unknown][]}
+ */
 const ROUTES = [
   [/^#?\/?$/, "explore", renderExplore],
   [/^#\/report$/, "report", renderReport],
@@ -18,8 +22,9 @@ const ROUTES = [
   [/^#\/admin$/, "admin", renderAdmin],
 ];
 
+/** Render the screen for the current hash and update navigation, title and focus. */
 export async function route() {
-  clearInterval(state.poll);
+  if (state.poll) clearInterval(state.poll);
   state.campus?.destroy();
   state.campus = null;
   const [path, query = ""] = (location.hash || "#/").split("?");

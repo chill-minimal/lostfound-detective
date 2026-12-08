@@ -65,6 +65,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers.setdefault(name, value)
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif request.url.path.startswith("/static/") and request.url.path.endswith(".js"):
+            # Modules import each other by plain path: revalidate (ETag) so a deploy is picked up at once.
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
 

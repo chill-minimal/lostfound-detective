@@ -9,7 +9,7 @@ export default [
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "module",
-      globals: { ...globals.browser },
+      globals: { ...globals.browser, google: "readonly" },
     },
     rules: {
       "no-unused-vars": ["error", { args: "after-used", argsIgnorePattern: "^_" }],

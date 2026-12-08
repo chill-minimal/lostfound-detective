@@ -8,6 +8,7 @@
 
 ## Rules
 - **Types:** `mypy --strict` passes. Implementations of a protocol subclass it and mark methods `@override`.
+  The client is checked by `tsc` in strict mode through JSDoc; shared shapes live in `static/js/types.js`.
 - **Docs:** every public module, class and function has a docstring (ruff `D`, Google style).
 - **Size:** Python modules stay under 200 lines, client modules under 400 (a test enforces this).
 - **Security:**
@@ -22,7 +23,7 @@
 .venv/bin/ruff check app tests scripts && .venv/bin/ruff format --check app tests scripts
 .venv/bin/mypy
 .venv/bin/python -m pytest          # coverage gate: 95%
-npm run check                       # ESLint, Prettier, node --test
+npm run check                       # ESLint, tsc (strict), Prettier, node --test
 python scripts/smoke.py <url>       # after deploying
 ```
 Commit messages describe the change itself, in the imperative ("Split the storage backends").

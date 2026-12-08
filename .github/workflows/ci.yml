@@ -50,6 +50,8 @@ jobs:
       - run: npm ci
       - name: Lint the client (ESLint)
         run: npm run lint
+      - name: Type-check the client (tsc --strict, JSDoc)
+        run: npm run typecheck
       - name: Check formatting (Prettier)
         run: npm run format:check
       - name: Unit-test the client helpers (node --test)

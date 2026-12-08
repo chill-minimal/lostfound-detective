@@ -1,13 +1,15 @@
 // Colleges: the join screen, test codes for judges, and the admin page with filters.
 
-import { renderAccount, signInGate, signedIn } from "./auth.js?v=20";
-import { $, api, busy, focusHeading, h, state, toast, view } from "./core.js?v=20";
-import { ref, stamp } from "./format.js?v=20";
-import { route } from "./router.js?v=20";
+import { renderAccount, signInGate, signedIn } from "./auth.js";
+import { $, api, busy, focusHeading, h, state, toast, view } from "./core.js";
+import { errorMessage, ref, stamp } from "./format.js";
+import { route } from "./router.js";
 
 export const TEST_CODES = { student: "DEMO2026", admin: "DEMOADMIN" };
+/** True for super admins and college admins. */
 export const isAdmin = () => Boolean(state.me && (state.me.super_admin || state.me.role === "admin"));
 
+/** Load the signed-in user's profile and college membership. */
 export async function loadMe() {
   if (!signedIn()) {
     state.me = null;
@@ -22,6 +24,7 @@ export async function loadMe() {
   return state.me;
 }
 
+/** The public test-college codes, shown to judges and testers. */
 export function testCodesNote() {
   return h(
     "div",
@@ -39,6 +42,7 @@ export function testCodesNote() {
   );
 }
 
+/** Ask a signed-in user for their college code. */
 export function renderJoin() {
   const input = h("input", {
     id: "college-code",
@@ -64,7 +68,7 @@ export function renderJoin() {
       h(
         "div",
         { class: "panel panel-pad gate" },
-        h("p", { class: "eyebrow", text: `Signed in as ${state.user.email}` }),
+        h("p", { class: "eyebrow", text: `Signed in as ${state.user?.email}` }),
         h("h1", { text: "Enter your college code" }),
         h("p", {
           class: "muted",
@@ -74,18 +78,20 @@ export function renderJoin() {
           "form",
           {
             class: "join-form",
-            onsubmit: async (e) => {
+            onsubmit: async (/** @type {import("./types.js").UiEvent} */ e) => {
               e.preventDefault();
               error.hidden = true;
               busy(button, true);
               try {
-                state.me = await api("/api/me/college", { method: "POST", json: { code: input.value.trim() } });
+                /** @type {import("./types.js").Me} */
+                const me = await api("/api/me/college", { method: "POST", json: { code: input.value.trim() } });
+                state.me = me;
                 renderAccount();
-                toast(`Joined ${state.me.college.name}`);
-                location.hash = state.me.role === "admin" ? "#/admin" : "#/";
+                toast(`Joined ${me.college?.name}`);
+                location.hash = me.role === "admin" ? "#/admin" : "#/";
                 route();
               } catch (err) {
-                error.textContent = err.message;
+                error.textContent = errorMessage(err);
                 error.hidden = false;
               } finally {
                 busy(button, false);
@@ -104,6 +110,7 @@ export function renderJoin() {
   input.focus();
 }
 
+/** Admin page: every report in the admin's college (or all colleges), with filters. */
 export async function renderAdmin() {
   if (!signedIn())
     return signInGate("Sign in to open the admin page", "The admin page is for college admins and super admins.");
@@ -124,12 +131,14 @@ export async function renderAdmin() {
     );
     return focusHeading();
   }
+  const me = state.me;
+  if (!me) return;
   const f = (state.adminFilters ??= { college_id: "", kind: "", status: "", q: "" });
   const collegeSelect = h("select", {
     id: "a-college",
     "aria-label": "College",
-    disabled: !state.me.super_admin,
-    onchange: (e) => {
+    disabled: !me.super_admin,
+    onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
       f.college_id = e.target.value;
       loadRows();
     },
@@ -138,7 +147,7 @@ export async function renderAdmin() {
     "select",
     {
       "aria-label": "Type",
-      onchange: (e) => {
+      onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
         f.kind = e.target.value;
         loadRows();
       },
@@ -151,7 +160,7 @@ export async function renderAdmin() {
     "select",
     {
       "aria-label": "Status",
-      onchange: (e) => {
+      onchange: (/** @type {import("./types.js").UiEvent} */ e) => {
         f.status = e.target.value;
         loadRows();
       },
@@ -161,13 +170,14 @@ export async function renderAdmin() {
     h("option", { value: "matched", text: "Verified, awaiting pickup" }),
     h("option", { value: "resolved", text: "Returned" }),
   );
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   const search = h("input", {
     type: "search",
     placeholder: "Search item, name or email",
     value: f.q,
     "aria-label": "Search",
-    oninput: (e) => {
+    oninput: (/** @type {import("./types.js").UiEvent} */ e) => {
       f.q = e.target.value;
       clearTimeout(timer);
       timer = setTimeout(loadRows, 250);
@@ -188,13 +198,13 @@ export async function renderAdmin() {
           {},
           h("p", {
             class: "eyebrow",
-            text: state.me.super_admin ? "Super admin" : `College admin · ${state.me.college?.name || ""}`,
+            text: me.super_admin ? "Super admin" : `College admin · ${me.college?.name || ""}`,
           }),
           h("h1", { text: "All reports" }),
           h("p", { id: "admin-count", text: "Loading…" }),
         ),
       ),
-      state.me.super_admin ? collegesPanel() : null,
+      me.super_admin ? collegesPanel() : null,
       h("div", { class: "admin-tools" }, search, collegeSelect, kindSelect, statusSelect),
       h(
         "div",
@@ -221,14 +231,15 @@ export async function renderAdmin() {
   focusHeading();
 
   try {
+    /** @type {import("./types.js").College[]} */
     const list = await api("/api/admin/colleges");
     const options = list.map((c) => h("option", { value: c.id, text: `${c.name} (${c.code})` }));
-    if (state.me.super_admin) options.unshift(h("option", { value: "", text: "All colleges" }));
+    if (me.super_admin) options.unshift(h("option", { value: "", text: "All colleges" }));
     collegeSelect.replaceChildren(...options);
     collegeSelect.value = f.college_id;
-    if (state.me.super_admin) paintColleges(list);
+    if (me.super_admin) paintColleges(list);
   } catch (err) {
-    toast(err.message);
+    toast(errorMessage(err));
   }
   loadRows();
 
@@ -237,9 +248,12 @@ export async function renderAdmin() {
     const tbody = $("#admin-rows");
     if (!tbody) return;
     try {
+      /** @type {import("./types.js").AdminRow[]} */
       const rows = await api(`/api/admin/reports?${params}`);
       $("#admin-count").textContent = `${rows.length} ${rows.length === 1 ? "report" : "reports"}`;
+      /** @type {Record<string, string>} */
       const tone = { open: "", matched: "badge-amber", resolved: "badge-green" };
+      /** @type {Record<string, string>} */
       const statusText = { open: "Open", matched: "Awaiting pickup", resolved: "Returned" };
       tbody.replaceChildren(
         ...(rows.length
@@ -278,11 +292,12 @@ export async function renderAdmin() {
           : [h("tr", {}, h("td", { colspan: "9", class: "empty", text: "No reports match these filters." }))]),
       );
     } catch (err) {
-      tbody.replaceChildren(h("tr", {}, h("td", { colspan: "9", class: "empty", text: err.message })));
+      tbody.replaceChildren(h("tr", {}, h("td", { colspan: "9", class: "empty", text: errorMessage(err) })));
     }
   }
 }
 
+/** Super admins: create a college and see its codes. */
 export function collegesPanel() {
   const name = h("input", {
     id: "c-name",
@@ -311,7 +326,7 @@ export function collegesPanel() {
         "form",
         {
           class: "college-form",
-          onsubmit: async (e) => {
+          onsubmit: async (/** @type {import("./types.js").UiEvent} */ e) => {
             e.preventDefault();
             const button = e.currentTarget.querySelector("button");
             busy(button, true);
@@ -336,7 +351,7 @@ export function collegesPanel() {
               code.value = "";
               renderAdmin();
             } catch (err) {
-              toast(err.message);
+              toast(errorMessage(err));
             } finally {
               busy(button, false);
             }
@@ -357,6 +372,10 @@ export function collegesPanel() {
   );
 }
 
+/**
+ * List the colleges in the super-admin panel.
+ * @param {import("./types.js").College[]} list
+ */
 export function paintColleges(list) {
   $("#college-list")?.replaceChildren(
     ...list.map((c) => h("li", {}, h("b", { text: c.name }), h("code", { text: c.code }))),

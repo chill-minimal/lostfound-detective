@@ -1,16 +1,20 @@
 // Google Sign-In (optional): loads Google Identity Services only when the server enables it.
-/* global google -- provided by the Google Identity Services script, loaded on demand */
 
-import { isAdmin, loadMe, testCodesNote } from "./admin.js?v=20";
-import { $, $$, focusHeading, h, state, toast, view } from "./core.js?v=20";
-import { route } from "./router.js?v=20";
+import { isAdmin, loadMe, testCodesNote } from "./admin.js";
+import { $, $$, focusHeading, h, state, toast, view } from "./core.js";
+import { route } from "./router.js";
 
 // Google Identity Services gives us an ID token; the server verifies it on every request.
 // The token lives in sessionStorage only (cleared when the tab closes).
 export const AUTH_KEY = "lfd.session";
 export const GSI_SRC = "https://accounts.google.com/gsi/client";
+/** @type {Promise<boolean> | null} */
 export let gsiReady = null;
 
+/**
+ * The saved Google session, if it has not expired.
+ * @returns {import("./types.js").Session | null}
+ */
 export function readSession() {
   try {
     const s = JSON.parse(sessionStorage.getItem(AUTH_KEY) || "null");
@@ -20,15 +24,26 @@ export function readSession() {
   }
 }
 state.user = readSession();
+/** True while a Google ID token is held and has more than 30 s left. */
 export const signedIn = () => Boolean(state.user && state.user.exp * 1000 > Date.now() + 30000);
+/** True when the server has Google Sign-In switched on. */
 export const authEnabled = () => Boolean(state.meta.google_client_id);
 
+/**
+ * Read a JWT's claims for display only. The server verifies the signature on every request.
+ * @param {string} token
+ * @returns {{ name?: string, email: string, picture?: string, exp: number }}
+ */
 export function decodeJwt(token) {
   const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
   const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
+/**
+ * Load Google Identity Services once, on demand.
+ * @returns {Promise<boolean>} whether it loaded
+ */
 export function loadGsi() {
   if (!authEnabled()) return Promise.resolve(false);
   gsiReady ??= new Promise((resolve) => {
@@ -37,7 +52,7 @@ export function loadGsi() {
     script.async = true;
     script.onload = () => {
       google.accounts.id.initialize({
-        client_id: state.meta.google_client_id,
+        client_id: state.meta.google_client_id || "",
         callback: onCredential,
         auto_select: true,
         cancel_on_tap_outside: true,
@@ -52,6 +67,10 @@ export function loadGsi() {
   return gsiReady;
 }
 
+/**
+ * Google hands back an ID token: keep it for this tab, load the membership, re-render.
+ * @param {google.accounts.id.CredentialResponse} response
+ */
 export function onCredential({ credential }) {
   const p = decodeJwt(credential);
   state.user = { token: credential, name: p.name || p.email, email: p.email, picture: p.picture || "", exp: p.exp };
@@ -60,8 +79,9 @@ export function onCredential({ credential }) {
   loadMe().then(() => route());
 }
 
+/** Forget the session and return to the signed-out view. */
 export function signOut() {
-  if (window.google?.accounts) google.accounts.id.disableAutoSelect();
+  window.google?.accounts.id.disableAutoSelect();
   state.user = null;
   state.me = null;
   sessionStorage.removeItem(AUTH_KEY);
@@ -71,6 +91,10 @@ export function signOut() {
 }
 
 /** Mount Google's own "Sign in with Google" button into `host`. */
+/**
+ * @param {HTMLElement} host
+ * @param {number} [width]
+ */
 export async function signInButton(host, width = 240) {
   host.replaceChildren(h("span", { class: "hint", text: "Loading sign-in…" }));
   if (!(await loadGsi())) {
@@ -87,8 +111,13 @@ export async function signInButton(host, width = 240) {
   });
 }
 
+/**
+ * The signed-in user's avatar, name, college and a sign-out button.
+ * @param {boolean} [compact]
+ */
 export function accountChip(compact = false) {
   const u = state.user;
+  if (!u) return h("div");
   return h(
     "div",
     { class: `account${compact ? " is-compact" : ""}` },
@@ -107,6 +136,7 @@ export function accountChip(compact = false) {
   );
 }
 
+/** Refresh the account area in the side rail and the admin links. */
 export function renderAccount() {
   for (const link of $$('[data-nav="admin"]')) link.hidden = !isAdmin();
   const host = $("#rail-user");
@@ -119,6 +149,11 @@ export function renderAccount() {
   else signInButton(host, 214);
 }
 
+/**
+ * A screen asking the user to sign in (or explaining that sign-in is off on this deployment).
+ * @param {string} title
+ * @param {string} why
+ */
 export function signInGate(title, why) {
   if (!authEnabled()) {
     // Sign-in is switched off on this deployment (open demo mode): say so plainly.

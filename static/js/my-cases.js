@@ -1,11 +1,12 @@
 // My cases: every case filed from this browser or Google account.
 
-import { accountChip, authEnabled, signInButton, signedIn } from "./auth.js?v=20";
-import { openWithCode } from "./case.js?v=20";
-import { cases, forgetCase, saveCase } from "./cases-store.js?v=20";
-import { $, api, focusHeading, h, media, view } from "./core.js?v=20";
-import { STAGES, ago, stageOf } from "./format.js?v=20";
+import { accountChip, authEnabled, signInButton, signedIn } from "./auth.js";
+import { openWithCode } from "./case.js";
+import { cases, forgetCase, saveCase } from "./cases-store.js";
+import { $, api, focusHeading, h, media, view } from "./core.js";
+import { STAGES, ago, stageOf } from "./format.js";
 
+/** My cases: every case filed from this device or Google account, with live status. */
 export async function renderReports() {
   if (signedIn()) {
     try {
@@ -57,7 +58,7 @@ export async function renderReports() {
           "form",
           {
             class: "open-code",
-            onsubmit: (e) => {
+            onsubmit: (/** @type {SubmitEvent} */ e) => {
               e.preventDefault();
               openWithCode(codeInput.value);
             },
@@ -122,7 +123,8 @@ export async function renderReports() {
         $(`#t-${c.id}`).replaceWith(media(d.report, "thumb"));
         if (c.title !== d.report.attributes.title)
           saveCase({ ...c, title: d.report.attributes.title, kind: d.report.kind });
-      } catch (err) {
+      } catch (error) {
+        const err = /** @type {Error & { status?: number }} */ (error);
         if (err.status === 404) {
           // the report no longer exists: drop it from this device
           forgetCase(c.id);

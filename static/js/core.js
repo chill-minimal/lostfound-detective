@@ -1,12 +1,30 @@
 // Shared helpers: DOM building (XSS-safe, no innerHTML), the API client, formatting and toasts.
 
-import { AUTH_KEY, renderAccount, signedIn } from "./auth.js?v=20";
-import { readError } from "./format.js?v=20";
+import { AUTH_KEY, renderAccount, signedIn } from "./auth.js";
+import { readError } from "./format.js";
 
-export const $ = (sel, root = document) => root.querySelector(sel);
-export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+/** @typedef {import("./types.js").El} El */
+
+/**
+ * First element matching a selector.
+ * @param {string} sel
+ * @param {ParentNode} [root]
+ * @returns {El}
+ */
+export const $ = (sel, root = document) => /** @type {El} */ (root.querySelector(sel));
+
+/**
+ * Every element matching a selector.
+ * @param {string} sel
+ * @param {ParentNode} [root]
+ * @returns {El[]}
+ */
+export const $$ = (sel, root = document) => /** @type {El[]} */ ([...root.querySelectorAll(sel)]);
+
+/** The element every screen renders into. */
 export const view = $("#view");
 
+/** @type {import("./types.js").AppState} */
 export const state = {
   meta: { zones: [], categories: [], ai_enabled: false },
   items: [],
@@ -16,8 +34,15 @@ export const state = {
   claim: null,
 };
 
+/**
+ * Build an element. Text always goes through textContent, so user data is never parsed as HTML.
+ * @param {string} tag
+ * @param {Record<string, any>} [attrs] `class`, `text`, `style`, `on<event>` handlers or plain attributes
+ * @param {...any} children nodes, strings, arrays of either, or null to skip
+ * @returns {El}
+ */
 export function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
+  const el = /** @type {El} */ (document.createElement(tag));
   for (const [key, value] of Object.entries(attrs)) {
     if (value === null || value === undefined || value === false) continue;
     if (key === "class") el.className = value;
@@ -33,17 +58,31 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+/**
+ * Build an SVG element.
+ * @param {string} tag
+ * @param {Record<string, string | number>} [attrs]
+ * @param {...(Node | null | undefined | false)} children
+ * @returns {SVGElement}
+ */
 export function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  el.append(...children.filter(Boolean));
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  el.append(.../** @type {Node[]} */ (children.filter(Boolean)));
   return el;
 }
 
+/**
+ * Call the JSON API. Adds the tracking code and Google token, and turns errors into readable messages.
+ * @param {string} path
+ * @param {{ method?: string, body?: BodyInit, json?: unknown, token?: string }} [options]
+ * @returns {Promise<any>} the parsed JSON body, or null for 204 responses
+ */
 export async function api(path, { method = "GET", body, json, token } = {}) {
+  /** @type {Record<string, string>} */
   const headers = {};
   if (token) headers["X-Tracking-Code"] = token;
-  if (signedIn()) headers.Authorization = `Bearer ${state.user.token}`;
+  if (signedIn() && state.user) headers.Authorization = `Bearer ${state.user.token}`;
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(json);
@@ -53,7 +92,7 @@ export async function api(path, { method = "GET", body, json, token } = {}) {
     res = await fetch(path, { method, headers, body, signal: AbortSignal.timeout(60000) });
   } catch (err) {
     throw new Error(
-      err.name === "TimeoutError"
+      err instanceof Error && err.name === "TimeoutError"
         ? "This is taking longer than usual. Please try again."
         : "Can't reach the server. Check your connection and try again.",
     );
@@ -66,28 +105,42 @@ export async function api(path, { method = "GET", body, json, token } = {}) {
     renderAccount();
   }
   if (!res.ok) {
-    const err = new Error(readError(data) || `Something went wrong (${res.status}).`);
-    err.status = res.status;
-    throw err;
+    throw Object.assign(new Error(readError(data) || `Something went wrong (${res.status}).`), { status: res.status });
   }
   return data;
 }
 
+let toastTimer = 0;
+
+/**
+ * Show a short status message (announced by screen readers through the toast's live region).
+ * @param {string} message
+ */
 export function toast(message) {
   const el = $("#toast");
   el.textContent = message;
   el.hidden = false;
-  clearTimeout(toast.t);
-  toast.t = setTimeout(() => {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     el.hidden = true;
   }, 3500);
 }
 
+/**
+ * Disable a button and show its spinner while work is in flight.
+ * @param {HTMLElement | null} button
+ * @param {boolean} on
+ */
 export function busy(button, on) {
+  if (!(button instanceof HTMLButtonElement)) return;
   button.disabled = on;
   button.classList.toggle("is-busy", on);
 }
 
+/**
+ * Copy text to the clipboard and confirm with a toast.
+ * @param {string} text
+ */
 export async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -97,6 +150,7 @@ export async function copy(text) {
   }
 }
 
+/** @type {Record<string, string>} SVG path data for each item category */
 export const ICONS = {
   electronics: "M4 5h16v11H4z M2 19h20",
   id_card: "M3 6h18v12H3z M6 10h5 M6 14h7 M15 10h3v4h-3z",
@@ -110,6 +164,12 @@ export const ICONS = {
   other: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
 };
 
+/**
+ * A report's photo, or its category icon when there is no photo.
+ * @param {import("./types.js").Report} report
+ * @param {string} [cls]
+ * @returns {El}
+ */
 export function media(report, cls = "") {
   const cat = report.attributes.category;
   return h(
