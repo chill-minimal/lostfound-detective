@@ -22,6 +22,19 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
 | Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
 
+## Problem statement → implementation
+
+| PS 01 requirement | Implementation |
+|---|---|
+| Match lost and found reports using **images** | Gemini reads the photo at intake (`app/agents/intake.py`); the Detective compares both photos side by side (`app/agents/detective.py`) |
+| … using **descriptions** (any language) | Extracted attributes, keyword overlap and 256-d semantic embeddings (`app/agents/matcher.py`, `semantic_score`) |
+| … using **timestamps** | Time decay with a clock-slack window; items found before they were lost are rejected (`matcher.py`, `CLOCK_SLACK_HOURS`) |
+| … using **locations** | Campus zone map with walking distances (`app/campus.py`, `distance_metres`) |
+| **Verify ownership** with questions | Questions from the finder's hidden detail, answers graded by meaning, 3 attempts then lock (`app/agents/verifier.py`, `claims.py`) |
+| **Notify** users | Both sides notified on match, verification and handover (`app/agents/notifier.py`) |
+| **Agentic workflow** | Coordinator pipeline Intake → Matcher → Detective → Notifier → Verifier → handover, every step traced with timings (`app/agents/coordinator.py`) |
+| Safe handover | One-time pickup code checked in constant time (`claims.py`, `confirm_handover`) |
+
 ## Criteria → evidence
 
 | Criterion | Evidence |
@@ -155,19 +168,22 @@ No API keys exist anywhere: every Google call authenticates with the Cloud Run s
 ## Project structure
 ```
 app/
-  agents/        intake.py · matcher.py · detective.py · verifier.py · notifier.py · coordinator.py
-  services/      llm.py (Gemini) · repository.py (Firestore/memory) · images.py (Cloud Storage/memory)
-  api/           HTTP routers (public, reports, account, admin, web) + context.py: injected dependencies
-  services/      queries.py: read-side queries (board, insights, admin listing)
+  agents/        intake · matcher · detective · verifier · notifier · coordinator (pipeline)
+                 claims (claim, verify, handover) · workflow (shared types, ownership checks)
+  services/      llm (Gemini + failover) · images (Cloud Storage/memory) · queries (read side)
+                 repository (protocol) · memory_store · firestore_store · store_common
+  api/           routers: public, reports, account, admin, web · context.py: injected dependencies
   main.py        app factory: wires agents, storage, middleware and routers
-  security.py    CSP + security headers, spoof-resistant rate limiter
-  schemas.py     API request/response models
-  models.py      domain models
-  campus.py      campus zones and distances
-static/          index.html · styles.css · campus3d.js (built)
-static/js/       ES modules: core, router, explore, report, case, my-cases, admin, auth, about, main
-frontend/        campus3d.js source (`npm ci && npm run build` bundles it with esbuild)
-tests/           pytest: agents, API workflow, auth, colleges, security, adapters (Firestore/Storage fakes), queries
+  security.py    CSP + security headers, rate limiter, request size cap
+  guards.py      cross-site write protection, request IDs, leak-free errors
+  schemas.py · models.py · campus.py · colleges.py · auth.py · text.py
+static/          index.html · styles.css · campus3d.js (built from frontend/)
+static/js/       ES modules: core, format, router, explore, report, report-fields, case, case-match,
+                 my-cases, cases-store, admin, auth, about, main
+frontend/        campus3d.js source (`npm run build` bundles it with esbuild)
+tests/           pytest suites; tests/js: node --test unit tests for the client helpers
+scripts/         smoke.py: checks a live deployment
+docs/            ARCHITECTURE.md
 ```
 
 ## Run locally
