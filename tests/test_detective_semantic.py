@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from app.agents.coordinator import NewReport
 from app.agents.detective import DetectiveAgent, DetectiveResult
 from app.agents.matcher import MatcherAgent, cosine, semantic_score
+from app.agents.workflow import NewReport
 from app.main import build_coordinator
 from app.models import Category, ItemAttributes, ReportKind, Verdict
 from app.services.images import InMemoryImageStore

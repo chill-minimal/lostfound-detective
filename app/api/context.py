@@ -15,7 +15,8 @@ from typing import Annotated, Final, TypeVar, cast
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app.agents.coordinator import Access, Coordinator
+from app.agents.coordinator import Coordinator
+from app.agents.workflow import Access
 from app.auth import TokenVerifier, User
 from app.colleges import DEMO_COLLEGE_ID, CollegeService, Member, Role
 from app.config import Settings

@@ -10,12 +10,13 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.agents.coordinator import Coordinator, WorkflowError
+from app.agents.coordinator import Coordinator
 from app.agents.detective import DetectiveAgent
 from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
 from app.agents.verifier import VerifierAgent
+from app.agents.workflow import WorkflowError
 from app.api import ROUTERS
 from app.api.context import AppContext
 from app.api.web import STATIC_DIR

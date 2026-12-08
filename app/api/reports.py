@@ -7,7 +7,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Form, HTTPException, Response, UploadFile
 
-from app.agents.coordinator import NewReport
+from app.agents.workflow import NewReport
 from app.api.context import AppContext, Context, CurrentUser, OwnerAccess
 from app.auth import User
 from app.campus import is_known_zone

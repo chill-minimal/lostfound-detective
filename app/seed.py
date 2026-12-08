@@ -5,7 +5,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
-from app.agents.coordinator import Coordinator, NewReport
+from app.agents.coordinator import Coordinator
+from app.agents.workflow import NewReport
 from app.colleges import DEMO_COLLEGE_ID
 from app.models import Category, ItemAttributes, Report, ReportKind, utc_now
 
