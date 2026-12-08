@@ -1,8 +1,9 @@
 // Colleges: the join screen, test codes for judges, and the admin page with filters.
 
-import { renderAccount, signInGate, signedIn } from "./auth.js?v=19";
-import { $, api, busy, focusHeading, h, ref, stamp, state, toast, view } from "./core.js?v=19";
-import { route } from "./router.js?v=19";
+import { renderAccount, signInGate, signedIn } from "./auth.js?v=20";
+import { $, api, busy, focusHeading, h, state, toast, view } from "./core.js?v=20";
+import { ref, stamp } from "./format.js?v=20";
+import { route } from "./router.js?v=20";
 
 export const TEST_CODES = { student: "DEMO2026", admin: "DEMOADMIN" };
 export const isAdmin = () => Boolean(state.me && (state.me.super_admin || state.me.role === "admin"));

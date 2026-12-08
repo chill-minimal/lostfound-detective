@@ -13,7 +13,7 @@ from app.config import get_settings
 from app.main import build_coordinator, create_app
 from app.models import utc_now
 from app.services.images import InMemoryImageStore
-from app.services.repository import InMemoryRepository
+from app.services.memory_store import InMemoryRepository
 
 
 class FakeLLM:

@@ -1,6 +1,7 @@
 // Shared helpers: DOM building (XSS-safe, no innerHTML), the API client, formatting and toasts.
 
-import { AUTH_KEY, renderAccount, signedIn } from "./auth.js?v=19";
+import { AUTH_KEY, renderAccount, signedIn } from "./auth.js?v=20";
+import { readError } from "./format.js?v=20";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -70,29 +71,6 @@ export async function api(path, { method = "GET", body, json, token } = {}) {
   return data;
 }
 
-export function readError(data) {
-  if (typeof data.detail === "string") return data.detail;
-  if (Array.isArray(data.detail) && data.detail[0]) {
-    const loc = data.detail[0].loc || [];
-    const field = String(loc[loc.length - 1] || "").replace(/_/g, " ");
-    return `${field ? `${field[0].toUpperCase()}${field.slice(1)}: ` : ""}${data.detail[0].msg}`;
-  }
-  return "";
-}
-
-export const label = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-export const pct = (n) => Math.round(n * 100);
-
-export function ago(iso) {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.round(hours / 24);
-  return days === 1 ? "yesterday" : `${days} days ago`;
-}
-
 export function toast(message) {
   const el = $("#toast");
   el.textContent = message;
@@ -132,12 +110,7 @@ export function media(report, cls = "") {
       : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[cat] || ICONS.other })));
 }
 
-
 export function focusHeading() {
   const heading = $("h1", view);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
 }
-
-export const ref = (id) => `LF-${id.slice(-5).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
-export const stamp = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);

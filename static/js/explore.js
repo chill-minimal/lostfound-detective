@@ -1,7 +1,8 @@
 // Explore: the 3D campus, the found-items sheet with search and filters, and the item preview.
 
-import { authEnabled } from "./auth.js?v=19";
-import { $, $$, api, focusHeading, h, label, media, ref, stamp, state, svg, view } from "./core.js?v=19";
+import { authEnabled } from "./auth.js?v=20";
+import { $, $$, api, focusHeading, h, media, state, svg, view } from "./core.js?v=20";
+import { label, ref, stamp } from "./format.js?v=20";
 
 export const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Library", "Academic Block A"],
   ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
@@ -150,7 +151,7 @@ export async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("../campus3d.js?v=19");
+      const { createCampus } = await import("../campus3d.js?v=20");
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }

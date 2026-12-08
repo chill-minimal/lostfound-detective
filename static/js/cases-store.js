@@ -1,6 +1,6 @@
 // Cases this browser filed, kept in localStorage with their tracking codes.
 
-import { $ } from "./core.js?v=19";
+import { $ } from "./core.js?v=20";
 
 export const CASES_KEY = "lfd.cases.v2";
 export function cases() {

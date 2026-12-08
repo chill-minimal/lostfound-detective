@@ -202,6 +202,8 @@ def test_dependencies_are_pinned(requirements):
     assert all("==" in line for line in lines), lines
 
 
-def test_api_modules_stay_small():
-    for module in (ROOT / "app" / "api").glob("*.py"):
-        assert len(module.read_text(encoding="utf-8").splitlines()) < 200, module.name
+@pytest.mark.parametrize("pattern", ["app/**/*.py", "static/js/*.js"])
+def test_every_source_file_stays_small(pattern):
+    sizes = {p.name: len(p.read_text(encoding="utf-8").splitlines()) for p in ROOT.glob(pattern)}
+    assert sizes
+    assert max(sizes.values()) <= 200, {name: n for name, n in sizes.items() if n > 200}

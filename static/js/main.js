@@ -1,11 +1,11 @@
 // Entry point: wires global listeners, loads server metadata and the signed-in user, then routes.
 
-import { loadMe } from "./admin.js?v=19";
-import { renderAccount } from "./auth.js?v=19";
-import { submitAnswers } from "./case.js?v=19";
-import { updateNavCount } from "./cases-store.js?v=19";
-import { $, api, state } from "./core.js?v=19";
-import { route } from "./router.js?v=19";
+import { loadMe } from "./admin.js?v=20";
+import { renderAccount } from "./auth.js?v=20";
+import { submitAnswers } from "./case-match.js?v=20";
+import { updateNavCount } from "./cases-store.js?v=20";
+import { $, api, state } from "./core.js?v=20";
+import { route } from "./router.js?v=20";
 
 async function init() {
   $("#verify-form").addEventListener("submit", submitAnswers);

@@ -8,7 +8,7 @@ from app.agents.workflow import NewReport
 from app.main import build_coordinator
 from app.models import Category, ItemAttributes, ReportKind, Verdict
 from app.services.images import InMemoryImageStore
-from app.services.repository import InMemoryRepository
+from app.services.memory_store import InMemoryRepository
 from tests.conftest import FakeLLM
 from tests.test_matcher import make
 

@@ -1,9 +1,9 @@
 // Google Sign-In (optional): loads Google Identity Services only when the server enables it.
 /* global google -- provided by the Google Identity Services script, loaded on demand */
 
-import { isAdmin, loadMe, testCodesNote } from "./admin.js?v=19";
-import { $, $$, focusHeading, h, state, toast, view } from "./core.js?v=19";
-import { route } from "./router.js?v=19";
+import { isAdmin, loadMe, testCodesNote } from "./admin.js?v=20";
+import { $, $$, focusHeading, h, state, toast, view } from "./core.js?v=20";
+import { route } from "./router.js?v=20";
 
 // Google Identity Services gives us an ID token; the server verifies it on every request.
 // The token lives in sessionStorage only (cleared when the tab closes).

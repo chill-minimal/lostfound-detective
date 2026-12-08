@@ -5,7 +5,7 @@ import globals from "globals";
 export default [
   js.configs.recommended,
   {
-    files: ["static/js/**/*.js", "frontend/campus3d.js"],
+    files: ["static/js/**/*.js", "frontend/campus3d.js", "tests/js/**/*.js"],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "module",

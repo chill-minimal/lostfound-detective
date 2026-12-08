@@ -26,8 +26,9 @@ from app.models import (
     ScoreBreakdown,
     utc_now,
 )
+from app.services.firestore_store import FirestoreRepository
 from app.services.images import CloudStorageImageStore
-from app.services.repository import FirestoreRepository, InMemoryRepository
+from app.services.memory_store import InMemoryRepository
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 

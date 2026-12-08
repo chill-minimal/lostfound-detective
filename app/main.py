@@ -32,9 +32,11 @@ from app.security import (
     content_security_policy,
 )
 from app.seed import backfill_embeddings, seed_demo
+from app.services.firestore_store import FirestoreRepository
 from app.services.images import CloudStorageImageStore, ImageStore, InMemoryImageStore
 from app.services.llm import StructuredLLM, build_llm
-from app.services.repository import FirestoreRepository, InMemoryRepository, Repository
+from app.services.memory_store import InMemoryRepository
+from app.services.repository import Repository
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("lostfound")

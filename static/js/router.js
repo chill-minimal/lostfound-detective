@@ -1,13 +1,13 @@
 // Hash router: maps #/paths to screens, marks the active nav item and moves focus for screen readers.
 
-import { renderAbout } from "./about.js?v=19";
-import { renderAdmin, renderJoin } from "./admin.js?v=19";
-import { signedIn } from "./auth.js?v=19";
-import { renderCase } from "./case.js?v=19";
-import { $, $$, state, view } from "./core.js?v=19";
-import { renderExplore } from "./explore.js?v=19";
-import { renderReports } from "./my-cases.js?v=19";
-import { renderReport } from "./report.js?v=19";
+import { renderAbout } from "./about.js?v=20";
+import { renderAdmin, renderJoin } from "./admin.js?v=20";
+import { signedIn } from "./auth.js?v=20";
+import { renderCase } from "./case.js?v=20";
+import { $, $$, state, view } from "./core.js?v=20";
+import { renderExplore } from "./explore.js?v=20";
+import { renderReports } from "./my-cases.js?v=20";
+import { renderReport } from "./report.js?v=20";
 
 const ROUTES = [
   [/^#?\/?$/, "explore", renderExplore],

@@ -1,9 +1,10 @@
 // My cases: every case filed from this browser or Google account.
 
-import { accountChip, authEnabled, signInButton, signedIn } from "./auth.js?v=19";
-import { STAGES, openWithCode, stageOf } from "./case.js?v=19";
-import { cases, forgetCase, saveCase } from "./cases-store.js?v=19";
-import { $, ago, api, focusHeading, h, media, view } from "./core.js?v=19";
+import { accountChip, authEnabled, signInButton, signedIn } from "./auth.js?v=20";
+import { openWithCode } from "./case.js?v=20";
+import { cases, forgetCase, saveCase } from "./cases-store.js?v=20";
+import { $, api, focusHeading, h, media, view } from "./core.js?v=20";
+import { STAGES, ago, stageOf } from "./format.js?v=20";
 
 export async function renderReports() {
   if (signedIn()) {
