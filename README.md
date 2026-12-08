@@ -21,6 +21,18 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
 | Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
 
+## Criteria → evidence
+
+| Criterion | Evidence |
+|---|---|
+| **Problem alignment** | Matches lost and found reports by image, description, time and location (`app/agents/intake.py`, `matcher.py`, `detective.py`). Verifies ownership with questions (`verifier.py`), notifies both sides (`notifier.py`), and runs the whole flow as an agent pipeline (`coordinator.py`, `claims.py`). |
+| **Code quality** | Small modules: routers in `app/api/`, workflow types in `app/agents/workflow.py`, queries in `app/services/queries.py`. Strict ruff (complexity ≤ 10), `mypy --strict` with 0 errors, ESLint for `static/js/`, all run in CI. |
+| **Security** | Strict CSP and HSTS headers, a spoof-resistant rate limit, a request size cap (`app/security.py`). Hashed tracking codes, constant-time comparisons, attempt lockout (`app/agents/workflow.py`, `claims.py`). Magic-byte upload checks, `pip-audit` with 0 known vulnerabilities. See [SECURITY.md](SECURITY.md). |
+| **Testing** | 151 pytest tests with 96% branch coverage (the run fails below 95%). One repository contract runs against memory and Firestore. Web client tests cover accessibility, WCAG contrast, safe DOM and asset wiring (`tests/`). |
+| **Accessibility** | Skip link, uniquely labelled landmarks, labelled fields, `aria-live` status, `role="alert"` errors, native dialogs, visible focus, `prefers-reduced-motion`, AA contrast checked by tests (`tests/test_web_client.py`). |
+| **Efficiency** | Deterministic matching with no model call per pair. Gemini runs only at intake, review (top 3, in parallel) and verification, with a fallback model and short deadlines. Cached stats, lazy-loaded 3D, gzip. |
+| **Google services** | Gemini and embeddings on Vertex AI, Firestore, Cloud Storage, Cloud Run, Cloud Build, optional Google Sign-In. |
+
 **Try the main flow:** Report an item → *I lost something* → "black HP laptop charger with a braided cable" at *Library* → submit → open the match → *This is mine* → answer "yellow smiley sticker" and "red velcro tie" → you get a pickup code.
 
 **Optional features, switched off for judging:** Google Sign-In (`GOOGLE_CLIENT_ID`, `REQUIRE_SIGN_IN`) and per-college access (test college student code `DEMO2026`, admin code `DEMOADMIN`). With sign-in off, everyone uses the demo campus and tracking codes.
