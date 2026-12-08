@@ -10,17 +10,18 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.agents.coordinator import Coordinator, NewReport, WorkflowError
+from app.agents.coordinator import Access, Coordinator, NewReport, WorkflowError
 from app.agents.detective import DetectiveAgent
 from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
 from app.agents.notifier import NotifierAgent
 from app.agents.verifier import VerifierAgent
+from app.auth import GoogleTokenVerifier, TokenVerifier, User
 from app.campus import ZONES, is_known_zone
 from app.config import Settings, get_settings
 from app.models import Category, Match, MatchStatus, Report, ReportKind, ReportPublic, ReportStatus, utc_now
@@ -31,7 +32,9 @@ from app.schemas import (
     Health,
     Insights,
     MatchView,
+    Me,
     Meta,
+    MyReport,
     OwnerReport,
     ReportCreated,
     Stats,
@@ -59,7 +62,25 @@ MAX_REPORT_AGE = timedelta(days=60)
 STATS_TTL_SECONDS = 15.0
 BOARD_LIMIT = 60
 
-TrackingCode = Annotated[str, Header(alias="X-Tracking-Code", min_length=16, max_length=64)]
+TrackingCode = Annotated[str | None, Header(alias="X-Tracking-Code", max_length=64)]
+BearerHeader = Annotated[str | None, Header(alias="Authorization", max_length=4096)]
+
+
+def current_user(request: Request, authorization: BearerHeader = None) -> User | None:
+    """The signed-in Google user, None when anonymous; 401 for a bad or expired token."""
+    if not authorization:
+        return None
+    verifier: TokenVerifier | None = request.app.state.verifier
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token or verifier is None:
+        raise HTTPException(401, "Sign in again to continue.")
+    user = verifier.verify(token.strip())
+    if user is None:
+        raise HTTPException(401, "Your sign-in has expired. Please sign in again.")
+    return user
+
+
+CurrentUser = Annotated[User | None, Depends(current_user)]
 
 
 def _owner_match(viewer: Report, match: Match, other: Report) -> MatchView:
@@ -107,10 +128,19 @@ def create_app(
     settings: Settings | None = None,
     coordinator: Coordinator | None = None,
     background_startup: bool = True,
+    verifier: TokenVerifier | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     coordinator = coordinator or build_coordinator(settings)
     ai_enabled = coordinator.intake.uses_ai
+    if verifier is None and settings.google_client_id:
+        verifier = GoogleTokenVerifier(settings.google_client_id)
+    sign_in_enabled = verifier is not None
+    sign_in_required = sign_in_enabled and settings.require_sign_in
+    app_verifier = verifier
+
+    def access_of(tracking_code: str | None, user: User | None) -> Access:
+        return Access(token=tracking_code or "", user_sub=user.sub if user else "")
 
     app = FastAPI(
         title="Lost & Found Detective",
@@ -119,6 +149,7 @@ def create_app(
         docs_url="/api/docs",
         redoc_url=None,
     )
+    app.state.verifier = app_verifier
     app.add_middleware(RateLimitMiddleware, limiter=RateLimiter(settings.rate_limit_per_minute))
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -159,7 +190,33 @@ def create_app(
 
     @app.get("/api/meta", response_model=Meta)
     def meta() -> Meta:
-        return Meta(zones=list(ZONES), categories=[c.value for c in Category], ai_enabled=ai_enabled)
+        return Meta(
+            zones=list(ZONES),
+            categories=[c.value for c in Category],
+            ai_enabled=ai_enabled,
+            google_client_id=settings.google_client_id if sign_in_enabled else "",
+            sign_in_required=sign_in_required,
+        )
+
+    @app.get("/api/me", response_model=Me)
+    def me(user: CurrentUser) -> Me:
+        if user is None:
+            raise HTTPException(401, "Not signed in.")
+        return Me(email=user.email, name=user.name, picture=user.picture)
+
+    @app.get("/api/me/reports", response_model=list[MyReport])
+    def my_reports(user: CurrentUser) -> list[MyReport]:
+        if user is None:
+            raise HTTPException(401, "Sign in to see your reports.")
+        return [
+            MyReport(
+                report=ReportPublic.of(report),
+                matches=len(matches),
+                verified=any(m.status is MatchStatus.VERIFIED for m in matches),
+                returned=report.status is ReportStatus.RESOLVED,
+            )
+            for report, matches in coordinator.reports_of(user.sub)
+        ]
 
     @app.get("/api/stats", response_model=Stats)
     def stats() -> Stats:
@@ -221,8 +278,8 @@ def create_app(
         return items
 
     @app.get("/api/reports/{report_id}", response_model=OwnerReport)
-    def owner_report(report_id: str, tracking_code: TrackingCode) -> OwnerReport:
-        view = coordinator.owner_view(report_id, tracking_code)
+    def owner_report(report_id: str, user: CurrentUser, tracking_code: TrackingCode = None) -> OwnerReport:
+        view = coordinator.owner_view(report_id, access_of(tracking_code, user))
         return OwnerReport(
             report=ReportPublic.of(view.report),
             contact_name=view.report.contact_name,
@@ -253,7 +310,10 @@ def create_app(
         location_detail: Annotated[str, Form(max_length=120)] = "",
         private_details: Annotated[str, Form(max_length=500)] = "",
         image: Annotated[UploadFile | None, File()] = None,
+        user: CurrentUser = None,
     ) -> ReportCreated:
+        if sign_in_required and user is None:
+            raise HTTPException(401, "Sign in with Google to file a report.")
         if not is_known_zone(zone):
             raise HTTPException(422, "Please choose a campus location from the list.")
         when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=UTC)
@@ -282,6 +342,8 @@ def create_app(
                 contact_name=clean(contact_name, 60),
                 location_detail=clean(location_detail, 120),
                 private_details=secret,
+                owner_sub=user.sub if user else "",
+                owner_email=user.email if user else "",
             ),
             image=data,
             mime_type=mime,
@@ -301,22 +363,29 @@ def create_app(
         )
 
     @app.post("/api/matches/{match_id}/claim", response_model=ClaimStarted)
-    def start_claim(match_id: str, tracking_code: TrackingCode) -> ClaimStarted:
-        return ClaimStarted(match_id=match_id, questions=coordinator.start_claim(match_id, tracking_code))
+    def start_claim(match_id: str, user: CurrentUser, tracking_code: TrackingCode = None) -> ClaimStarted:
+        questions = coordinator.start_claim(match_id, access_of(tracking_code, user))
+        return ClaimStarted(match_id=match_id, questions=questions)
 
     @app.post("/api/matches/{match_id}/verify", response_model=VerificationOut)
-    def verify_claim(match_id: str, body: AnswersIn, tracking_code: TrackingCode) -> VerificationOut:
-        result = coordinator.verify_claim(match_id, tracking_code, body.cleaned())
+    def verify_claim(
+        match_id: str, body: AnswersIn, user: CurrentUser, tracking_code: TrackingCode = None
+    ) -> VerificationOut:
+        result = coordinator.verify_claim(match_id, access_of(tracking_code, user), body.cleaned())
         invalidate_caches()
         return VerificationOut(**{f: getattr(result, f) for f in VerificationOut.model_fields})
 
     @app.post("/api/matches/{match_id}/handover", status_code=204)
-    def handover(match_id: str, body: HandoverIn, tracking_code: TrackingCode) -> Response:
-        coordinator.confirm_handover(match_id, tracking_code, body.pickup_code)
+    def handover(match_id: str, body: HandoverIn, user: CurrentUser, tracking_code: TrackingCode = None) -> Response:
+        coordinator.confirm_handover(match_id, access_of(tracking_code, user), body.pickup_code)
         invalidate_caches()
         return Response(status_code=204)
 
     # ---------------------------------------------------------- web client
+    @app.get("/privacy", include_in_schema=False)
+    def privacy() -> FileResponse:
+        return FileResponse(STATIC_DIR / "privacy.html", headers={"Cache-Control": "public, max-age=3600"})
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})

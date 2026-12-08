@@ -69,9 +69,30 @@ body { overflow: hidden; }
 .rail-nav a[aria-current="page"] { color: var(--fg); background: var(--surface-2); border-left-color: var(--gold); }
 .rail-nav svg, .tabbar svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; background: var(--gold); color: var(--gold-ink); font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; }
-.rail-status { margin-top: auto; padding: 0 6px; color: var(--faint); font: 500 11.5px var(--mono); }
+.rail-status { padding: 0 6px; color: var(--faint); font: 500 11.5px var(--mono); }
 .rail-status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; background: var(--green); vertical-align: 1px; }
 .tabbar { display: none; }
+.rail-user { margin-top: auto; min-height: 44px; }
+.rail-user + .rail-status { margin-top: 10px; }
+.account { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+.account img, .account .avatar { width: 32px; height: 32px; grid-row: span 2; object-fit: cover; }
+.account .avatar { display: grid; place-items: center; background: var(--gold); color: var(--gold-ink); font-weight: 800; }
+.account-text { display: grid; min-width: 0; }
+.account-text b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account .btn-link { grid-column: 2; justify-self: start; font-size: 12.5px; }
+.account.is-compact { grid-template-columns: 40px minmax(0, 1fr) auto; max-width: 460px; }
+.account.is-compact img, .account.is-compact .avatar { width: 40px; height: 40px; grid-row: auto; }
+.account.is-compact .btn-link { grid-column: auto; }
+.account-slot { margin-bottom: 20px; }
+.gate { display: grid; gap: 14px; justify-items: start; padding: 32px; }
+.gate h1 { font-family: var(--display); font-size: 30px; font-weight: 700; }
+.gate-button { min-height: 44px; }
+.signin-hint { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: -10px 0 22px; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); }
+.signin-hint p { color: var(--muted); font-size: 13.5px; }
+.signin-slot { min-height: 40px; }
+body.doc { overflow: auto; }
+body.doc .prose ul { list-style: disc; padding-left: 20px; display: grid; gap: 8px; }
 
 /* ------------------------------------------------------------ explore map */
 .explore { position: relative; height: 100%; overflow: hidden; background: radial-gradient(900px 600px at 40% 45%, #18181b 0%, var(--bg) 75%); }

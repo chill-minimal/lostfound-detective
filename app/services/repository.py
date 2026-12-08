@@ -15,6 +15,7 @@ class Repository(Protocol):
     def save_report(self, report: Report) -> None: ...
     def get_report(self, report_id: str) -> Report | None: ...
     def active_reports(self, kind: ReportKind) -> list[Report]: ...
+    def reports_by_owner(self, owner_sub: str) -> list[Report]: ...
     def save_match(self, match: Match) -> None: ...
     def get_match(self, match_id: str) -> Match | None: ...
     def matches_for(self, report_id: str) -> list[Match]: ...
@@ -50,6 +51,11 @@ class InMemoryRepository:
             ]
         reports.sort(key=lambda r: r.created_at, reverse=True)
         return reports[:POOL_LIMIT]
+
+    def reports_by_owner(self, owner_sub: str) -> list[Report]:
+        with self._lock:
+            mine = [r.model_copy(deep=True) for r in self._reports.values() if owner_sub and r.owner_sub == owner_sub]
+        return sorted(mine, key=lambda r: r.created_at, reverse=True)
 
     def save_match(self, match: Match) -> None:
         with self._lock:
@@ -115,6 +121,13 @@ class FirestoreRepository:
         reports = [Report.model_validate(s.to_dict()) for s in query.stream()]
         active = [r for r in reports if r.status is not ReportStatus.RESOLVED]
         return sorted(active, key=lambda r: r.created_at, reverse=True)
+
+    def reports_by_owner(self, owner_sub: str) -> list[Report]:
+        if not owner_sub:
+            return []
+        query = self._col("reports").where(filter=self._filter("owner_sub", "==", owner_sub)).limit(100)
+        mine = [Report.model_validate(s.to_dict()) for s in query.stream()]
+        return sorted(mine, key=lambda r: r.created_at, reverse=True)
 
     def save_match(self, match: Match) -> None:
         self._col("matches").document(match.id).set(match.model_dump(mode="json"))

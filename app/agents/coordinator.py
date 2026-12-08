@@ -61,6 +61,14 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+@dataclass(frozen=True, slots=True)
+class Access:
+    """Who is asking: a holder of the tracking code, a signed-in Google user, or both."""
+
+    token: str = ""
+    user_sub: str = ""
+
+
 @dataclass(slots=True)
 class NewReport:
     kind: ReportKind
@@ -70,6 +78,8 @@ class NewReport:
     contact_name: str
     location_detail: str = ""
     private_details: str = ""
+    owner_sub: str = ""
+    owner_email: str = ""
 
 
 @dataclass(slots=True)
@@ -163,6 +173,8 @@ class Coordinator:
             image_id=image_id,
             embedding=embedding or [],
             token_hash=hash_token(token),
+            owner_sub=new.owner_sub,
+            owner_email=new.owner_email,
             trace=trace,
         )
 
@@ -233,8 +245,8 @@ class Coordinator:
 
         return SubmitResult(report=report, token=token, matches=matches)
 
-    def owner_view(self, report_id: str, token: str) -> OwnerView:
-        report = self._authorised_report(report_id, token)
+    def owner_view(self, report_id: str, access: Access) -> OwnerView:
+        report = self._authorised_report(report_id, access)
         pairs: list[tuple[Match, Report]] = []
         for match in self.repo.matches_for(report.id):
             other_id = match.found_id if report.kind is ReportKind.LOST else match.lost_id
@@ -244,9 +256,9 @@ class Coordinator:
         return OwnerView(report=report, matches=pairs, notifications=self.repo.notifications_for(report.id))
 
     # ------------------------------------------------------------ verification
-    def start_claim(self, match_id: str, token: str) -> list[str]:
+    def start_claim(self, match_id: str, access: Access) -> list[str]:
         match, lost, found = self._match_parts(match_id)
-        self._require_owner(lost, token)
+        self._require_owner(lost, access)
         self._require_claimable(match, found)
 
         if not match.questions:
@@ -263,9 +275,9 @@ class Coordinator:
         )
         return match.questions
 
-    def verify_claim(self, match_id: str, token: str, answers: list[str]) -> VerifyResult:
+    def verify_claim(self, match_id: str, access: Access, answers: list[str]) -> VerifyResult:
         match, lost, found = self._match_parts(match_id)
-        self._require_owner(lost, token)
+        self._require_owner(lost, access)
         self._require_claimable(match, found)
         if not match.questions:
             raise ConflictError("Start the claim to receive questions first.")
@@ -313,9 +325,9 @@ class Coordinator:
             handover_detail=found.location_detail if passed else None,
         )
 
-    def confirm_handover(self, match_id: str, token: str, pickup_code: str) -> None:
+    def confirm_handover(self, match_id: str, access: Access, pickup_code: str) -> None:
         match, lost, found = self._match_parts(match_id)
-        self._require_owner(found, token)
+        self._require_owner(found, access)
         if match.status is not MatchStatus.VERIFIED or not match.pickup_code:
             raise ConflictError("This match has not been verified yet.")
         if not hmac.compare_digest(match.pickup_code, pickup_code.strip().upper()):
@@ -333,17 +345,26 @@ class Coordinator:
         self.notifier.notify(found.id, "Handover confirmed. Thank you for returning it!")
 
     # ----------------------------------------------------------------- helpers
-    def _authorised_report(self, report_id: str, token: str) -> Report:
+    def _authorised_report(self, report_id: str, access: Access) -> Report:
         report = self.repo.get_report(report_id)
         if report is None:
             raise NotFoundError("Report not found.")
-        self._require_owner(report, token)
+        self._require_owner(report, access)
         return report
 
     @staticmethod
-    def _require_owner(report: Report, token: str) -> None:
-        if not token or not hmac.compare_digest(report.token_hash, hash_token(token)):
-            raise ForbiddenError("This tracking code does not belong to that report.")
+    def _require_owner(report: Report, access: Access) -> None:
+        if access.user_sub and report.owner_sub and hmac.compare_digest(report.owner_sub, access.user_sub):
+            return
+        if access.token and hmac.compare_digest(report.token_hash, hash_token(access.token)):
+            return
+        raise ForbiddenError(
+            "You don't have access to this report. Sign in with the account that filed it, or use its tracking code."
+        )
+
+    def reports_of(self, user_sub: str) -> list[tuple[Report, list[Match]]]:
+        """Every report filed by a signed-in user, newest first, with its matches."""
+        return [(r, self.repo.matches_for(r.id)) for r in self.repo.reports_by_owner(user_sub)]
 
     @staticmethod
     def _require_claimable(match: Match, found: Report) -> None:

@@ -43,6 +43,7 @@ function svg(tag, attrs = {}, ...children) {
 async function api(path, { method = "GET", body, json, token } = {}) {
   const headers = {};
   if (token) headers["X-Tracking-Code"] = token;
+  if (signedIn()) headers.Authorization = `Bearer ${state.user.token}`;
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(json);
@@ -57,6 +58,11 @@ async function api(path, { method = "GET", body, json, token } = {}) {
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && state.user) {
+    state.user = null;
+    sessionStorage.removeItem(AUTH_KEY);
+    renderAccount();
+  }
   if (!res.ok) {
     const err = new Error(readError(data) || `Something went wrong (${res.status}).`);
     err.status = res.status;
@@ -125,6 +131,109 @@ function media(report, cls = "") {
     report.has_image
       ? h("img", { src: `/api/reports/${encodeURIComponent(report.id)}/image`, alt: "", loading: "lazy" })
       : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[cat] || ICONS.other })));
+}
+
+// --------------------------------------------------------------------- auth
+// Google Identity Services gives us an ID token; the server verifies it on every request.
+// The token lives in sessionStorage only (cleared when the tab closes).
+const AUTH_KEY = "lfd.session";
+const GSI_SRC = "https://accounts.google.com/gsi/client";
+let gsiReady = null;
+
+function readSession() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(AUTH_KEY) || "null");
+    return s && s.exp * 1000 > Date.now() + 30000 ? s : null;
+  } catch { return null; }
+}
+state.user = readSession();
+const signedIn = () => Boolean(state.user && state.user.exp * 1000 > Date.now() + 30000);
+const authEnabled = () => Boolean(state.meta.google_client_id);
+
+function decodeJwt(token) {
+  const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+  const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function loadGsi() {
+  if (!authEnabled()) return Promise.resolve(false);
+  gsiReady ??= new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = GSI_SRC;
+    script.async = true;
+    script.onload = () => {
+      google.accounts.id.initialize({
+        client_id: state.meta.google_client_id,
+        callback: onCredential,
+        auto_select: true,
+        cancel_on_tap_outside: true,
+        context: "signin",
+        ux_mode: "popup",
+      });
+      resolve(true);
+    };
+    script.onerror = () => resolve(false);
+    document.head.append(script);
+  });
+  return gsiReady;
+}
+
+function onCredential({ credential }) {
+  const p = decodeJwt(credential);
+  state.user = { token: credential, name: p.name || p.email, email: p.email, picture: p.picture || "", exp: p.exp };
+  sessionStorage.setItem(AUTH_KEY, JSON.stringify(state.user));
+  renderAccount();
+  toast(`Signed in as ${state.user.name}`);
+  route();
+}
+
+function signOut() {
+  if (window.google?.accounts) google.accounts.id.disableAutoSelect();
+  state.user = null;
+  sessionStorage.removeItem(AUTH_KEY);
+  renderAccount();
+  toast("Signed out");
+  route();
+}
+
+/** Mount Google's own "Sign in with Google" button into `host`. */
+async function signInButton(host, width = 240) {
+  host.replaceChildren(h("span", { class: "hint", text: "Loading sign-in…" }));
+  if (!(await loadGsi())) {
+    host.replaceChildren(h("span", { class: "hint", text: "Google sign-in couldn't load. Check your connection." }));
+    return;
+  }
+  host.replaceChildren();
+  google.accounts.id.renderButton(host, { theme: "filled_black", size: "large", shape: "rectangular", text: "signin_with", width });
+}
+
+function accountChip(compact = false) {
+  const u = state.user;
+  return h("div", { class: `account${compact ? " is-compact" : ""}` },
+    u.picture ? h("img", { src: u.picture, alt: "", referrerpolicy: "no-referrer", width: "32", height: "32" }) : h("span", { class: "avatar", text: u.name[0] }),
+    h("div", { class: "account-text" }, h("b", { text: u.name }), h("span", { text: u.email })),
+    h("button", { type: "button", class: "btn-link", onclick: signOut }, "Sign out"));
+}
+
+function renderAccount() {
+  const host = $("#rail-user");
+  if (!host) return;
+  if (!authEnabled()) { host.replaceChildren(); return; }
+  if (signedIn()) host.replaceChildren(accountChip());
+  else signInButton(host, 214);
+}
+
+function signInGate(title, why) {
+  const slot = h("div", { class: "gate-button" });
+  view.replaceChildren(h("div", { class: "narrow page" },
+    h("div", { class: "panel panel-pad gate" },
+      h("h1", { text: title }),
+      h("p", { class: "muted", text: why }),
+      slot,
+      h("p", { class: "hint", text: "We only use your name and email. Other students never see them." }))));
+  signInButton(slot);
+  focusHeading();
 }
 
 // --------------------------------------------------------------- my cases
@@ -332,7 +441,7 @@ async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("./campus3d.js?v=14");
+      const { createCampus } = await import("./campus3d.js?v=15");
       if (!$("#c3d")) return; // navigated away while loading
       state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }
@@ -356,13 +465,17 @@ const STEPS = ["Item", "Where & when", "Your details"];
 
 async function renderReport(params) {
   const kind = params.get("kind") === "found" ? "found" : "lost";
+  if (state.meta.sign_in_required && !signedIn()) {
+    return signInGate(kind === "found" ? "Sign in to hand in an item" : "Sign in to report a lost item",
+      "Reports are linked to your Google account, so you can follow them from any device and nobody else can claim in your name.");
+  }
   const fromItem = state.items.find((it) => it.id === params.get("item"));
   const draft = {
     kind,
     description: fromItem ? `${fromItem.attributes.title}. ` : "",
     zone: fromItem ? fromItem.zone : "",
     when: localInput(new Date()),
-    spot: "", name: "", secret: "", file: null,
+    spot: "", name: state.user?.name || "", secret: "", file: null,
   };
   let step = 0;
 
@@ -435,13 +548,21 @@ async function renderReport(params) {
       await submit(draft, next, error);
     } }, body, error, h("div", { class: "form-nav" }, back, next));
 
+    const signInHint = authEnabled() && !signedIn()
+      ? h("div", { class: "signin-hint" },
+          h("p", { text: "Sign in to follow this report from any device. Optional." }),
+          h("div", { class: "signin-slot" }))
+      : null;
     root.replaceChildren(
       h("div", { class: "page-head" }, h("div", {},
         h("h1", { text: isFound ? "Report a found item" : "Report a lost item" }),
-        h("p", { text: "You'll get a tracking code to follow up on this report." }))),
+        h("p", { text: signedIn() ? `Filing as ${state.user.name}. It will appear in My cases on any device.` : "You'll get a tracking code to follow up on this report." }))),
+      signInHint,
       step === 0 ? kindSwitch : null,
       stepsEl,
       h("div", { class: "panel panel-pad" }, form));
+    const slot = $(".signin-slot", root);
+    if (slot) signInButton(slot, 220);
     $("textarea, select, input:not([type=radio]):not([type=file])", form)?.focus({ preventScroll: true });
   }
 
@@ -570,7 +691,7 @@ function stageOf(data) {
 }
 
 async function renderCase(id, params) {
-  const saved = findCase(id);
+  const saved = findCase(id) || (signedIn() ? { id, token: "" } : null);
   if (!saved) return renderCodeEntry(id);
   if (!$(".case-page", view)) {
     view.replaceChildren(h("div", { class: "wrap page case-page" },
@@ -599,7 +720,7 @@ function snapshot(d) {
 }
 
 async function pollCase(id) {
-  const saved = findCase(id);
+  const saved = findCase(id) || (signedIn() ? { id, token: "" } : null);
   if (!saved || document.hidden || $("#verify-dialog").open || document.activeElement?.closest("form")) return;
   try {
     const data = await api(`/api/reports/${encodeURIComponent(id)}`, { token: saved.token });
@@ -795,11 +916,22 @@ function openWithCode(raw, expectedId) {
 
 // --------------------------------------------------------------- my reports
 async function renderReports() {
+  if (signedIn()) {
+    try {
+      const mine = await api("/api/me/reports");
+      const known = new Set(cases().map((c) => c.id));
+      for (const r of mine.reverse()) {
+        if (!known.has(r.report.id)) {
+          saveCase({ id: r.report.id, token: "", kind: r.report.kind, title: r.report.attributes.title, created: r.report.created_at });
+        }
+      }
+    } catch { /* fall back to cases saved on this device */ }
+  }
   const list = cases();
   const codeInput = h("input", { id: "open-code", placeholder: "Paste a tracking code", autocomplete: "off", spellcheck: "false", "aria-label": "Tracking code" });
   view.replaceChildren(h("div", { class: "wrap page" },
     h("div", { class: "page-head" },
-      h("div", {}, h("h1", { text: "My reports" }), h("p", { text: "Cases filed from this device. They update automatically." })),
+      h("div", {}, h("h1", { text: "My cases" }), h("p", { text: signedIn() ? "Everything you've reported with this Google account." : "Cases filed from this device. Sign in to see them everywhere." })),
       h("form", { class: "open-code", onsubmit: (e) => { e.preventDefault(); openWithCode(codeInput.value); } }, codeInput, h("button", { class: "btn" }, "Open"))),
     list.length
       ? h("ul", { class: "panel case-list", id: "case-list" }, list.map((c) =>
@@ -812,6 +944,12 @@ async function renderReports() {
           h("h3", { text: "No reports yet" }),
           h("p", { text: "When you report a lost or found item, it shows up here." }),
           h("a", { class: "btn btn-primary", href: "#/report" }, "Report an item"))));
+  if (authEnabled()) {
+    const slot = h("div", { class: "account-slot" });
+    $(".page-head", view).after(slot);
+    if (signedIn()) slot.replaceChildren(accountChip(true));
+    else signInButton(slot);
+  }
   focusHeading();
 
   await Promise.all(list.map(async (c) => {
@@ -871,6 +1009,7 @@ async function init() {
     state.meta = await api("/api/meta");
     $("#ai-status").textContent = state.meta.ai_enabled ? "Matching online" : "Matching in basic mode";
   } catch { $("#ai-status").textContent = "Status unavailable"; }
+  renderAccount();
   window.addEventListener("hashchange", route);
   route();
 }

@@ -95,6 +95,21 @@ class Meta(BaseModel):
     zones: list[str]
     categories: list[str]
     ai_enabled: bool
+    google_client_id: str = ""
+    sign_in_required: bool = False
+
+
+class Me(BaseModel):
+    email: str
+    name: str
+    picture: str
+
+
+class MyReport(BaseModel):
+    report: ReportPublic
+    matches: int
+    verified: bool
+    returned: bool
 
 
 class Stats(BaseModel):

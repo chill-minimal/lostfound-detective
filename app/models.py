@@ -91,6 +91,8 @@ class Report(BaseModel):
     image_id: str | None = None
     embedding: list[float] = Field(default_factory=list)
     token_hash: str
+    owner_sub: str = ""
+    owner_email: str = ""
     trace: list[AgentEvent] = Field(default_factory=list)
 
 

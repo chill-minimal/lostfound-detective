@@ -36,6 +36,8 @@ class Settings:
     max_upload_bytes: int
     rate_limit_per_minute: int
     match_threshold: float
+    google_client_id: str = ""
+    require_sign_in: bool = False
 
     @property
     def use_cloud_storage(self) -> bool:
@@ -60,4 +62,6 @@ def get_settings() -> Settings:
         max_upload_bytes=int(os.environ.get("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024))),
         rate_limit_per_minute=int(os.environ.get("RATE_LIMIT_PER_MINUTE", "30")),
         match_threshold=float(os.environ.get("MATCH_THRESHOLD", "0.55")),
+        google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""),
+        require_sign_in=_flag("REQUIRE_SIGN_IN", default=False),
     )
