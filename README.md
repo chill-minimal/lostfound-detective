@@ -40,7 +40,8 @@ flowchart LR
 A private **tracking code** (`report_id.secret`) lets either person reopen their case from any device. No account is needed. Open cases **refresh themselves** every 15 seconds, and a toast announces any update.
 
 ### The app
-- **Found items:** a full-width **WebGL campus** (three.js) behind the page title. Each block's height is the number of items handed in there and coral pins mark lost reports. It has soft shadows and damped orbit controls, renders only while on screen, and respects reduced motion. Select a block or a location chip to filter the inventory list (reference number, item, category, location, date).
+- **Explore (home):** a full-screen **WebGL campus** (three.js) you can turn, zoom and tap, like a maps app. Block height = items handed in, coral pins = lost reports. The found items list sits in a side panel on desktop and a bottom sheet on phones, and tapping a block filters it. The scene renders only while visible and respects reduced motion.
+- **App shell:** a side rail on desktop, a bottom tab bar with a raised report button on phones, and item details and verification as bottom sheets.
 - **Report:** a focused 3-step flow (item → where & when → your details) with a review step. Photos are resized in the browser before upload.
 - **Case:** a status tracker (Reported → Match found → Verified → Returned), match cards with reasons, the Detective's note and a score breakdown, the claim and handover actions, a persistent pickup code for the verified owner, updates and the agent activity log. It refreshes itself every 15 seconds.
 - **My reports:** every case filed from this device, with live status. Any case can also be opened with its tracking code.

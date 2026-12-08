@@ -151,7 +151,7 @@ function updateNavCount() {
 
 // ------------------------------------------------------------------ router
 const ROUTES = [
-  [/^#?\/?$/, "browse", renderBrowse],
+  [/^#?\/?$/, "explore", renderExplore],
   [/^#\/report$/, "report", renderReport],
   [/^#\/case\/([\w-]+)$/, "reports", renderCase],
   [/^#\/reports$/, "reports", renderReports],
@@ -167,11 +167,12 @@ async function route() {
   const found = ROUTES.find(([re]) => re.test(path)) || ROUTES[0];
   const [re, nav, render] = found;
   const args = path.match(re)?.slice(1) || [];
-  for (const a of $$(".nav a")) {
+  $("#main").dataset.screen = nav;
+  for (const a of $$(".rail-nav a, .tabbar a")) {
     if (a.dataset.nav === nav) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  window.scrollTo(0, 0);
+  $("#main").scrollTo(0, 0);
   await render(...args, params);
   const heading = $("h1", view);
   document.title = heading ? `${heading.textContent} · Lost & Found Detective` : "Lost & Found Detective";
@@ -182,34 +183,47 @@ function focusHeading() {
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
 }
 
-// ------------------------------------------------------------------ browse
+// ----------------------------------------------------------------- explore
 const ref = (id) => `LF-${id.slice(-5).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
 const stamp = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Library", "Academic Block A"],
+  ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
+  ["Canteen", "Auditorium"], ["Auditorium", "Parking"], ["Parking", "Main Gate"], ["Main Gate", "Bus Stop"],
+  ["Labs Block", "Sports Ground"], ["Sports Ground", "Girls Hostel"], ["Academic Block B", "Boys Hostel"]];
 
-async function renderBrowse() {
+function setSheet(stateName) {
+  const sheet = $("#sheet");
+  if (!sheet) return;
+  sheet.dataset.state = stateName;
+  $(".sheet-handle", sheet)?.setAttribute("aria-expanded", String(stateName === "full"));
+}
+
+async function renderExplore() {
   view.replaceChildren(
-    heroSection(),
-    h("div", { class: "wrap" },
-      h("section", { class: "inventory", "aria-labelledby": "inv-title" },
-        h("h2", { id: "inv-title", class: "section-title", text: "Waiting to be collected" }),
-        h("div", { class: "loc-strip", id: "hotspots", role: "group", "aria-label": "Filter by location" }),
-        h("form", { class: "toolbar", role: "search", onsubmit: (e) => e.preventDefault() },
+    h("div", { class: "explore" },
+      h("div", { class: "c3d", id: "c3d" }),
+      h("div", { class: "hud", "aria-live": "polite" },
+        h("div", { class: "hud-stats", id: "hud-stats" }),
+        h("p", { class: "hud-hint", text: "Drag to turn the campus. Tap a block to see what was found there." })),
+      h("section", { class: "sheet", id: "sheet", "data-state": "peek", "aria-labelledby": "sheet-title" },
+        h("button", { type: "button", class: "sheet-handle", "aria-label": "Expand list", "aria-expanded": "false",
+          onclick: () => setSheet($("#sheet").dataset.state === "full" ? "peek" : "full") }, h("span")),
+        h("div", { class: "sheet-head" },
+          h("div", {},
+            h("h1", { id: "sheet-title", text: "Found items" }),
+            h("p", { class: "sheet-sub", id: "results-label", role: "status", text: "Loading…" })),
+          h("a", { class: "btn btn-sm btn-primary", href: "#/report?kind=lost" }, "Lost something?")),
+        h("div", { class: "sheet-tools" },
           h("div", { class: "search" },
             svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7 }), svg("path", { d: "m20 20-3.5-3.5" })),
             h("label", { for: "q", class: "sr-only", text: "Search" }),
-            h("input", { id: "q", type: "search", placeholder: "Search by name, colour or brand", maxlength: "60", value: state.filters.q,
+            h("input", { id: "q", type: "search", placeholder: "Search items", maxlength: "60", value: state.filters.q,
+              onfocus: () => setSheet("full"),
               oninput: (e) => { state.filters.q = e.target.value; renderResults(); } })),
           h("label", { for: "f-category", class: "sr-only", text: "Category" }),
-          h("select", { id: "f-category", onchange: (e) => { state.filters.category = e.target.value; renderResults(); } }),
-          h("label", { for: "f-zone", class: "sr-only", text: "Location" }),
-          h("select", { id: "f-zone", onchange: (e) => setZone(e.target.value) }),
-          h("label", { for: "sort", class: "sr-only", text: "Sort" }),
-          h("select", { id: "sort", onchange: (e) => { state.filters.sort = e.target.value; renderResults(); } },
-            h("option", { value: "new", text: "Newest first" }),
-            h("option", { value: "old", text: "Oldest first" }))),
-        h("p", { class: "count-line", id: "results-label", role: "status", text: "Loading items…" }),
-        h("div", { class: "list", id: "results" }, Array.from({ length: 5 }, () => h("div", { class: "skeleton", style: "height:64px;margin:8px 12px" }))))));
-  $("#sort").value = state.filters.sort;
+          h("select", { id: "f-category", onchange: (e) => { state.filters.category = e.target.value; renderResults(); } })),
+        h("div", { class: "loc-strip", id: "hotspots", role: "group", "aria-label": "Filter by location" }),
+        h("div", { class: "sheet-list", id: "results" }, Array.from({ length: 4 }, () => h("div", { class: "skeleton", style: "height:58px;margin:10px 0" }))))));
   focusHeading();
 
   const [items, stats, insights] = await Promise.all([
@@ -218,16 +232,15 @@ async function renderBrowse() {
     api("/api/insights").catch(() => null),
   ]);
   if (stats) {
-    $("#browse-sub").replaceChildren(
-      h("span", { class: "stat" }, h("b", { text: String(stats.found) }), " handed in"),
-      h("span", { class: "stat" }, h("b", { text: String(stats.returned) }), " returned"),
-      h("span", { class: "stat" }, h("b", { text: String(stats.lost) }), " reported lost"));
+    $("#hud-stats").replaceChildren(
+      ...[[stats.found, "handed in"], [stats.returned, "returned"], [stats.lost, "reported lost"]].map(([n, t]) =>
+        h("div", { class: "hud-stat" }, h("b", { text: String(n) }), h("span", { text: t }))));
   }
   if (!items) {
     $("#results-label").textContent = "";
     $("#results").replaceChildren(h("div", { class: "empty" },
       h("h3", { text: "The list didn't load" }), h("p", { text: "Check your connection and try again." }),
-      h("button", { class: "btn", onclick: renderBrowse }, "Try again")));
+      h("button", { class: "btn", onclick: renderExplore }, "Try again")));
     return;
   }
   state.items = items;
@@ -237,61 +250,48 @@ async function renderBrowse() {
 }
 
 function filtered() {
-  const { q, category, zone, sort } = state.filters;
+  const { q, category, zone } = state.filters;
   const needle = q.trim().toLowerCase();
-  const list = state.items.filter((it) => {
-    if (category && it.attributes.category !== category) return false;
-    if (zone && it.zone !== zone) return false;
-    if (!needle) return true;
-    const hay = `${it.attributes.title} ${it.description} ${it.attributes.keywords.join(" ")} ${it.attributes.color} ${it.attributes.brand} ${ref(it.id)}`;
-    return hay.toLowerCase().includes(needle);
-  });
-  list.sort((a, b) => (sort === "old" ? 1 : -1) * (new Date(a.occurred_at) - new Date(b.occurred_at)));
-  return list;
-}
-
-function fillSelect(select, allText, options, current) {
-  select.replaceChildren(h("option", { value: "", text: allText }),
-    ...options.map(([value, text, n]) => h("option", { value, text: `${text} (${n})` })));
-  select.value = current;
+  return state.items
+    .filter((it) => {
+      if (category && it.attributes.category !== category) return false;
+      if (zone && it.zone !== zone) return false;
+      if (!needle) return true;
+      const hay = `${it.attributes.title} ${it.description} ${it.attributes.keywords.join(" ")} ${it.attributes.color} ${it.attributes.brand} ${ref(it.id)}`;
+      return hay.toLowerCase().includes(needle);
+    })
+    .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
 }
 
 function renderResults() {
   const { category, zone } = state.filters;
   const base = state.items;
   const byCat = (c) => base.filter((it) => it.attributes.category === c && (!zone || it.zone === zone)).length;
-  const byZone = (z) => base.filter((it) => it.zone === z && (!category || it.attributes.category === category)).length;
-  fillSelect($("#f-category"), "All categories",
-    state.meta.categories.filter((c) => byCat(c) > 0 || c === category).map((c) => [c, label(c), byCat(c)]), category);
-  fillSelect($("#f-zone"), "All locations",
-    state.meta.zones.filter((z) => byZone(z) > 0 || z === zone).map((z) => [z, z, byZone(z)]), zone);
+  const select = $("#f-category");
+  select.replaceChildren(h("option", { value: "", text: "All types" }),
+    ...state.meta.categories.filter((c) => byCat(c) > 0 || c === category).map((c) => h("option", { value: c, text: `${label(c)} (${byCat(c)})` })));
+  select.value = category;
 
   const list = filtered();
-  const filteredOut = base.length - list.length;
-  $("#results-label").textContent = filteredOut
-    ? `Showing ${list.length} of ${base.length}`
-    : `${list.length} ${list.length === 1 ? "item" : "items"} waiting to be collected`;
+  $("#results-label").textContent = zone
+    ? `${list.length} at ${zone}`
+    : `${list.length} waiting to be collected`;
 
   const box = $("#results");
   if (!list.length) {
     box.replaceChildren(h("div", { class: "empty" },
-      h("h3", { text: base.length ? "No items match those filters" : "Nothing has been handed in yet" }),
-      h("p", { text: "If you've lost something, report it. You'll be told as soon as a matching item is handed in." }),
+      h("h3", { text: base.length ? "Nothing here yet" : "Nothing handed in yet" }),
+      h("p", { text: "Report what you lost. You'll be told when a matching item is handed in." }),
       h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item")));
     return;
   }
-  box.replaceChildren(
-    h("div", { class: "list-head", "aria-hidden": "true" },
-      h("span"), h("span", { text: "Item" }), h("span", { text: "Category" }), h("span", { text: "Found at" }), h("span", { text: "Handed in" })),
-    ...list.map((it) =>
-      h("button", { type: "button", class: "list-row", onclick: () => openItem(it), "aria-label": `${it.attributes.title}, ${it.zone}, ${stamp(it.occurred_at)}` },
-        media(it, "thumb"),
-        h("span", { class: "li-main" },
-          h("span", { class: "li-title", text: it.attributes.title }),
-          h("span", { class: "li-sub", text: `${ref(it.id)} · ${it.description}` })),
-        h("span", { class: "li-cat", text: label(it.attributes.category) }),
-        h("span", { class: "li-zone", text: it.zone }),
-        h("span", { class: "li-date", title: ago(it.occurred_at), text: stamp(it.occurred_at) }))));
+  box.replaceChildren(...list.map((it) =>
+    h("button", { type: "button", class: "item-row", onclick: () => openItem(it), "aria-label": `${it.attributes.title}, ${it.zone}, ${stamp(it.occurred_at)}` },
+      media(it, "thumb"),
+      h("span", { class: "li-main" },
+        h("span", { class: "li-title", text: it.attributes.title }),
+        h("span", { class: "li-sub", text: `${it.zone} · ${stamp(it.occurred_at)}` })),
+      h("span", { class: "ref", text: ref(it.id) }))));
 }
 
 function openItem(it) {
@@ -299,43 +299,22 @@ function openItem(it) {
   const a = it.attributes;
   dlg.replaceChildren(
     h("div", { class: "dialog-body" },
+      h("span", { class: "grabber", "aria-hidden": "true" }),
       h("div", { class: "dialog-head" },
         h("div", {}, h("p", { class: "ref", text: ref(it.id) }), h("h2", { id: "item-dialog-title", text: a.title })),
         h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => dlg.close() }, "×")),
       it.has_image ? media(it, "item-photo") : null,
-      h("p", { text: it.description }),
+      h("p", { class: "muted", text: it.description }),
       h("dl", { class: "facts" },
         h("dt", { text: "Found at" }), h("dd", { text: it.zone }),
         h("dt", { text: "Handed in" }), h("dd", { text: new Date(it.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) }),
-        h("dt", { text: "Category" }), h("dd", { text: label(a.category) }),
+        h("dt", { text: "Type" }), h("dd", { text: label(a.category) }),
         a.color ? [h("dt", { text: "Colour" }), h("dd", { text: label(a.color) })] : null,
         a.brand ? [h("dt", { text: "Brand" }), h("dd", { text: a.brand.toUpperCase() })] : null,
         a.features.length ? [h("dt", { text: "Marks" }), h("dd", { text: a.features.join(", ") })] : null),
-      h("p", { class: "hint", text: "Think it's yours? Report it as lost and describe it in your own words. If it matches, you'll be asked two questions about it before you can collect it." }),
-      h("div", { class: "dialog-actions" },
-        h("button", { class: "btn", onclick: () => dlg.close() }, "Close"),
-        h("a", { class: "btn btn-primary", href: `#/report?kind=lost&item=${encodeURIComponent(it.id)}`, onclick: () => dlg.close() }, "This is mine"))));
+      h("p", { class: "hint", text: "To claim it, report it as lost in your own words. If it matches, you'll answer two questions about it before you can collect it." }),
+      h("a", { class: "btn btn-gold btn-lg btn-block", href: `#/report?kind=lost&item=${encodeURIComponent(it.id)}`, onclick: () => dlg.close() }, "This is mine")));
   dlg.showModal();
-}
-
-// -------------------------------------------------------------- 3D campus
-const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Library", "Academic Block A"],
-  ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
-  ["Canteen", "Auditorium"], ["Auditorium", "Parking"], ["Parking", "Main Gate"], ["Main Gate", "Bus Stop"],
-  ["Labs Block", "Sports Ground"], ["Sports Ground", "Girls Hostel"], ["Academic Block B", "Boys Hostel"]];
-
-function heroSection() {
-  return h("section", { class: "hero3d", "aria-labelledby": "page-title" },
-    h("div", { class: "c3d", id: "c3d" }),
-    h("div", { class: "wrap hero-overlay" },
-      h("div", { class: "hero-copy" },
-        h("p", { class: "eyebrow", text: "Campus lost property" }),
-        h("h1", { id: "page-title", text: "Found items" }),
-        h("p", { class: "hero-sub", id: "browse-sub", text: "Things handed in around campus that haven't been collected yet." }),
-        h("div", { class: "head-actions" },
-          h("a", { class: "btn btn-primary btn-lg", href: "#/report?kind=lost" }, "Report a lost item"),
-          h("a", { class: "btn btn-lg", href: "#/report?kind=found" }, "Hand in an item")),
-        h("p", { class: "hero-hint", text: "Taller blocks hold more items, pins are lost reports. Drag to turn, select a block to filter." }))));
 }
 
 async function drawCampus() {
@@ -353,24 +332,23 @@ async function drawCampus() {
   if (!host) return;
   try {
     if (!state.campus) {
-      const { createCampus } = await import("./campus3d.js?v=13");
+      const { createCampus } = await import("./campus3d.js?v=14");
       if (!$("#c3d")) return; // navigated away while loading
-      state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => setZone(name, true) });
+      state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
     }
     state.campus.update(zones);
     state.campus.setActive(state.filters.zone);
     host.classList.add("is-ready");
   } catch {
-    host.classList.add("is-unavailable"); // no WebGL: the location table still works
+    host.classList.add("is-unavailable"); // no WebGL: the location chips still filter
   }
 }
 
-function setZone(name, scroll = false) {
+function setZone(name) {
   state.filters.zone = name;
   state.campus?.setActive(name);
   for (const chip of $$("#hotspots .loc-chip")) chip.setAttribute("aria-pressed", String(chip.dataset.zone === name));
   renderResults();
-  if (name && scroll) $("#inv-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ------------------------------------------------------------------ report
@@ -891,7 +869,7 @@ async function init() {
   updateNavCount();
   try {
     state.meta = await api("/api/meta");
-    $("#ai-status").textContent = state.meta.ai_enabled ? "Matching service: normal" : "Matching service: basic mode";
+    $("#ai-status").textContent = state.meta.ai_enabled ? "Matching online" : "Matching in basic mode";
   } catch { $("#ai-status").textContent = "Status unavailable"; }
   window.addEventListener("hashchange", route);
   route();

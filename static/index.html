@@ -2,47 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Lost &amp; Found Detective</title>
   <meta name="description" content="Campus lost and found. Report a lost or found item; AI agents match reports, verify ownership and arrange the handover.">
   <meta name="theme-color" content="#0b0b0c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=13">
-  <script type="module" src="/static/app.js?v=13"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=14">
+  <script type="module" src="/static/app.js?v=14"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <a class="logo" href="#/" aria-label="Lost &amp; Found Detective, found items">
+  <div class="app">
+    <aside class="rail" aria-label="App">
+      <a class="logo" href="#/" aria-label="Lost &amp; Found Detective, explore">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
         <span>Lost &amp; Found <b>Detective</b></span>
       </a>
-      <nav class="nav" aria-label="Main">
-        <a href="#/" data-nav="browse">Found items</a>
-        <a href="#/reports" data-nav="reports">My reports <span class="nav-count" id="nav-count" hidden></span></a>
-        <a href="#/about" data-nav="about">How it works</a>
+      <a class="btn btn-gold btn-block" href="#/report">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Report an item
+      </a>
+      <nav class="rail-nav" aria-label="Main">
+        <a href="#/" data-nav="explore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z M9 4v13 M15 7v13"/></svg><span>Explore</span></a>
+        <a href="#/reports" data-nav="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3"/></svg><span>My cases</span><b class="nav-count" id="nav-count" hidden></b></a>
+        <a href="#/about" data-nav="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6 M12 7.5v.5"/></svg><span>How it works</span></a>
       </nav>
-      <a class="btn btn-primary btn-sm" href="#/report">Report an item</a>
-    </div>
-  </header>
+      <p class="rail-status" id="ai-status">Connecting…</p>
+    </aside>
 
-  <main id="main" tabindex="-1">
-    <div id="view" aria-live="polite"></div>
-  </main>
+    <main id="main" tabindex="-1">
+      <div id="view"></div>
+    </main>
 
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <span>Lost &amp; Found Detective</span>
-      <span id="ai-status" class="muted">Checking AI status…</span>
-      <a href="/api/docs">API</a>
-    </div>
-  </footer>
+    <nav class="tabbar" aria-label="Main">
+      <a href="#/" data-nav="explore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z M9 4v13 M15 7v13"/></svg><span>Explore</span></a>
+      <a href="#/report" data-nav="report" class="tab-fab" aria-label="Report an item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+      <a href="#/reports" data-nav="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3"/></svg><span>Cases</span></a>
+    </nav>
+  </div>
 
-  <dialog id="item-dialog" aria-labelledby="item-dialog-title"></dialog>
+  <dialog id="item-dialog" class="sheet-dialog" aria-labelledby="item-dialog-title"></dialog>
 
-  <dialog id="verify-dialog" aria-labelledby="verify-title">
+  <dialog id="verify-dialog" class="sheet-dialog" aria-labelledby="verify-title">
     <form method="dialog" id="verify-form" class="dialog-body">
       <div class="dialog-head">
         <h2 id="verify-title">Confirm it's yours</h2>

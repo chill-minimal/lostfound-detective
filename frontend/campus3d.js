@@ -70,14 +70,17 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
-  controls.enableZoom = false; // keep the page scroll wheel for the page
+  controls.enableZoom = true;
+  controls.zoomSpeed = 0.6;
+  controls.minDistance = 45;
+  controls.maxDistance = 150;
   controls.minPolarAngle = MathUtils.degToRad(28);
   controls.maxPolarAngle = MathUtils.degToRad(62);
   controls.autoRotate = !reduceMotion;
   controls.autoRotateSpeed = 0.55;
-  controls.enableRotate = !coarse; // on phones a vertical swipe must scroll the page
+  controls.rotateSpeed = coarse ? 0.7 : 0.9;
   controls.target.set(0, 0, 2);
-  renderer.domElement.style.touchAction = "pan-y";
+  renderer.domElement.style.touchAction = "none";
   controls.addEventListener("start", () => { controls.autoRotate = false; });
 
   scene.add(new HemisphereLight(0xfff4e0, 0x0d0d10, 0.9));
@@ -205,11 +208,12 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Pull back on narrow screens so the whole campus fits.
-    const narrow = w < 760;
+    // Framing comes from CSS custom properties so each layout can keep the campus clear of its panels.
+    const css = getComputedStyle(container);
+    const num = (name, fallback) => Number.parseFloat(css.getPropertyValue(name)) || fallback;
     const fit = MathUtils.clamp(900 / w, 1, 1.9);
-    camera.position.setLength((narrow ? 74 : 86) * fit);
-    // Frame the campus in the open part of the hero: right of the copy on desktop, upper half on phones.
-    camera.setViewOffset(w, h, narrow ? 0 : -w * 0.17, narrow ? h * 0.2 : -h * 0.02, w, h);
+    camera.position.setLength(num("--frame-distance", 80) * fit);
+    camera.setViewOffset(w, h, w * num("--frame-x", 0), h * num("--frame-y", 0), w, h);
     camera.updateProjectionMatrix();
   }
   const resizeObserver = new ResizeObserver(resize);
