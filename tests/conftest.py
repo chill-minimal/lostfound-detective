@@ -24,9 +24,11 @@ class FakeLLM:
         self.embeddings = embeddings or {}
         self.prompts: list[str] = []
         self.image_counts: list[int] = []
+        self.deep_calls: list[bool] = []
 
-    def generate(self, prompt, schema, images=()):
+    def generate(self, prompt, schema, images=(), deep=False):
         self.prompts.append(prompt)
+        self.deep_calls.append(deep)
         self.image_counts.append(len(images))
         return self.responses.get(schema.__name__)
 

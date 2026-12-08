@@ -60,6 +60,7 @@ def test_detective_confirmation_is_recorded_and_sees_both_photos():
     assert reviewed.detective and reviewed.detective.compared_photos
     assert reviewed.detective.rationale == "Same black HP brick."
     assert llm.image_counts == [2]
+    assert llm.deep_calls == [True]  # judgement calls get extra reasoning
     assert "first: lost item" in llm.prompts[0]
 
 

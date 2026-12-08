@@ -78,7 +78,7 @@ class VerifierAgent:
     def grade(self, found: Report, questions: list[str], answers: list[str]) -> tuple[bool, float, str]:
         """Return (passed, confidence, feedback safe to show the claimant)."""
         joined = " ".join(answers)
-        if not tokens(joined):
+        if not joined.strip():
             return False, 0.0, "Answers were empty."
 
         confidence: float | None = None
@@ -87,6 +87,7 @@ class VerifierAgent:
             result = self._llm.generate(
                 GRADE_PROMPT.format(public=found.description, secret=found.private_details, qa=qa),
                 Grade,
+                deep=True,
             )
             if result is not None:
                 confidence = max(0.0, min(1.0, result.confidence))

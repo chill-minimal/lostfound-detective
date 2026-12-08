@@ -84,6 +84,7 @@ class DetectiveAgent:
             PROMPT.format(photo_hint=photo_hint, lost=_summary(lost), found=_summary(found)),
             DetectiveResult,
             images,
+            deep=True,
         )
         if result is None:
             return None

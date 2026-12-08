@@ -25,7 +25,9 @@ EMBEDDING_DIMENSIONS = 256
 class StructuredLLM(Protocol):
     """Anything that can turn a prompt (plus images) into a typed object, and embed text."""
 
-    def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = ()) -> T | None: ...
+    def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = (), deep: bool = False) -> T | None:
+        """`deep=True` allows more reasoning for judgement calls; extraction stays fast."""
+        ...
 
     def embed(self, text: str) -> list[float] | None: ...
 
@@ -43,10 +45,17 @@ class GeminiLLM:
             vertexai=True,
             project=settings.project_id,
             location=settings.gemini_location,
-            http_options=genai.types.HttpOptions(timeout=25_000),
+            http_options=genai.types.HttpOptions(timeout=15_000),
+        )
+        # Embedding models are served from regional endpoints.
+        self._embed_client = genai.Client(
+            vertexai=True,
+            project=settings.project_id,
+            location=settings.embedding_location,
+            http_options=genai.types.HttpOptions(timeout=10_000),
         )
 
-    def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = ()) -> T | None:
+    def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = (), deep: bool = False) -> T | None:
         types = self._types
         contents: list = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
         contents.append(prompt)
@@ -58,6 +67,9 @@ class GeminiLLM:
                     temperature=0.1,
                     response_mime_type="application/json",
                     response_schema=schema,
+                    thinking_config=types.ThinkingConfig(
+                        thinking_level=types.ThinkingLevel.LOW if deep else types.ThinkingLevel.MINIMAL
+                    ),
                 ),
             )
             return schema.model_validate_json(response.text or "")
@@ -69,7 +81,7 @@ class GeminiLLM:
 
     def embed(self, text: str) -> list[float] | None:
         try:
-            response = self._client.models.embed_content(
+            response = self._embed_client.models.embed_content(
                 model=self._embedding_model,
                 contents=[text[:2000]],
                 config=self._types.EmbedContentConfig(

@@ -68,6 +68,12 @@ def test_verifier_fallback_questions_and_keyword_grading():
     assert not failed and low < 0.7
 
 
+def test_verifier_accepts_non_english_answers_for_ai_grading():
+    llm = FakeLLM({"Grade": Grade(confidence=0.9, rationale="ok")})
+    passed, _, _ = VerifierAgent(llm).grade(found_report(), ["q1", "q2"], ["పసుపు స్మైలీ స్టిక్కర్", "ఎరుపు వెల్క్రో"])
+    assert passed
+
+
 def test_verifier_rejects_empty_answers():
     passed, confidence, feedback = VerifierAgent(None).grade(found_report(), ["q"], ["  "])
     assert not passed and confidence == 0 and "empty" in feedback
