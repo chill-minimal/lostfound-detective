@@ -142,3 +142,16 @@ def test_admin_listing_filters_by_text_kind_and_status(client, coordinator):
 def test_clean_strips_control_characters_and_caps_length():
     assert clean("  hello\x00\x07   world \n", 100) == "hello world"
     assert clean("abcdef", 3) == "abc"
+
+
+def test_oversized_requests_are_rejected_before_reading(client):
+    response = client.post(
+        "/api/reports", content=b"x", headers={"Content-Length": str(50 * 1024 * 1024), "Content-Type": "text/plain"}
+    )
+    assert response.status_code == 413
+    assert "content-security-policy" in response.headers
+
+
+def test_malformed_content_length_is_rejected(client):
+    response = client.post("/api/reports", content=b"x", headers={"Content-Length": "abc"})
+    assert response.status_code in {400, 413}

@@ -16,7 +16,8 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Security (CSP, rate limit) | [`app/security.py`](app/security.py), Google ID-token checks in [`app/auth.py`](app/auth.py) |
 | Colleges and admin roles | [`app/colleges.py`](app/colleges.py) |
 | HTTP routers | [`app/api/`](app/api): `public.py`, `reports.py`, `account.py`, `admin.py`, with dependencies in `context.py` |
-| Tests (91, 96% branch coverage) | [`tests/`](tests) · run `python -m pytest` (the run fails below 95% coverage) |
+| Tests (151, 96% branch coverage) | [`tests/`](tests) · run `python -m pytest` (the run fails below 95% coverage) |
+| Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
 | Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
 

@@ -103,6 +103,20 @@ class RateLimiter:
             return True
 
 
+class BodySizeLimitMiddleware(BaseHTTPMiddleware):
+    """Rejects requests whose declared body exceeds `max_bytes` (HTTP 413) before reading them."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        super().__init__(app)
+        self._max = max_bytes
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        declared = request.headers.get("content-length", "0")
+        if not declared.isdigit() or int(declared) > self._max:
+            return JSONResponse({"detail": "The request is too large."}, status_code=413)
+        return await call_next(request)
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Answers 429 once a client exceeds its POST budget, so AI calls can't be farmed."""
 

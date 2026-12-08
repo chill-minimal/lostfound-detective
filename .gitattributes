@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Built from frontend/campus3d.js by `npm run build`; not hand-written.
+static/campus3d.js linguist-generated=true -diff
+package-lock.json linguist-generated=true

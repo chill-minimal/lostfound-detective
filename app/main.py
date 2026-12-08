@@ -22,7 +22,13 @@ from app.api.web import STATIC_DIR
 from app.auth import GoogleTokenVerifier, TokenVerifier
 from app.colleges import CollegeError, CollegeService
 from app.config import Settings, get_settings
-from app.security import RateLimiter, RateLimitMiddleware, SecurityHeadersMiddleware, content_security_policy
+from app.security import (
+    BodySizeLimitMiddleware,
+    RateLimiter,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+    content_security_policy,
+)
 from app.seed import backfill_embeddings, seed_demo
 from app.services.images import CloudStorageImageStore, ImageStore, InMemoryImageStore
 from app.services.llm import StructuredLLM, build_llm
@@ -120,6 +126,8 @@ def create_app(
     )
     app.state.context = ctx
     app.add_middleware(RateLimitMiddleware, limiter=RateLimiter(settings.rate_limit_per_minute))
+    # Room for the largest photo plus the form fields and multipart framing.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes + 64 * 1024)
     app.add_middleware(SecurityHeadersMiddleware, csp=content_security_policy(sign_in=ctx.sign_in_enabled))
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_exception_handler(CollegeError, _college_error)
