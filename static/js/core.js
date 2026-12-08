@@ -52,9 +52,11 @@ export async function api(path, { method = "GET", body, json, token } = {}) {
   try {
     res = await fetch(path, { method, headers, body, signal: AbortSignal.timeout(60000) });
   } catch (err) {
-    throw new Error(err.name === "TimeoutError"
-      ? "This is taking longer than usual. Please try again."
-      : "Can't reach the server. Check your connection and try again.");
+    throw new Error(
+      err.name === "TimeoutError"
+        ? "This is taking longer than usual. Please try again."
+        : "Can't reach the server. Check your connection and try again.",
+    );
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
@@ -76,7 +78,9 @@ export function toast(message) {
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, 3500);
+  toast.t = setTimeout(() => {
+    el.hidden = true;
+  }, 3500);
 }
 
 export function busy(button, on) {
@@ -85,8 +89,12 @@ export function busy(button, on) {
 }
 
 export async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast("Copied"); }
-  catch { toast("Select the text and copy it manually"); }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied");
+  } catch {
+    toast("Select the text and copy it manually");
+  }
 }
 
 export const ICONS = {
@@ -104,13 +112,23 @@ export const ICONS = {
 
 export function media(report, cls = "") {
   const cat = report.attributes.category;
-  return h("div", { class: `media cat-${cat} ${cls}` },
+  return h(
+    "div",
+    { class: `media cat-${cat} ${cls}` },
     report.has_image
-      ? h("img", { src: `/api/reports/${encodeURIComponent(report.id)}/image`, alt: `Photo of ${report.attributes.title}`, loading: "lazy" })
-      : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[cat] || ICONS.other })));
+      ? h("img", {
+          src: `/api/reports/${encodeURIComponent(report.id)}/image`,
+          alt: `Photo of ${report.attributes.title}`,
+          loading: "lazy",
+        })
+      : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[cat] || ICONS.other })),
+  );
 }
 
 export function focusHeading() {
   const heading = $("h1", view);
-  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
 }

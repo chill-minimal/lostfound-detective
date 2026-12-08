@@ -38,6 +38,8 @@ people can read. Never include names, phone numbers or ID numbers.
 
 
 class DetectiveResult(BaseModel):
+    """Gemini's structured verdict on whether two reports describe the same item."""
+
     verdict: Verdict = Field(description="same, possibly_same or different")
     confidence: float = Field(description="0.0 to 1.0 confidence in the verdict")
     rationale: str = Field(description="At most two short sentences")
@@ -57,6 +59,7 @@ def _summary(report: Report) -> str:
 
 
 def same_item_probability(note: DetectiveNote) -> float:
+    """Probability that the items are the same, as implied by the Detective's verdict."""
     if note.verdict is Verdict.SAME:
         return note.confidence
     if note.verdict is Verdict.DIFFERENT:
@@ -65,6 +68,8 @@ def same_item_probability(note: DetectiveNote) -> float:
 
 
 class DetectiveAgent:
+    """Second opinion on the Matcher's best candidates, comparing photos and text side by side."""
+
     name = "Detective agent"
 
     def __init__(self, llm: StructuredLLM | None) -> None:
@@ -72,9 +77,11 @@ class DetectiveAgent:
 
     @property
     def enabled(self) -> bool:
+        """True when Gemini is configured; without it the Matcher's score stands alone."""
         return self._llm is not None
 
     def examine(self, lost: Report, found: Report, images: list[Image]) -> DetectiveNote | None:
+        """Ask Gemini whether two reports describe the same physical item."""
         if self._llm is None:
             return None
         photo_hint = ", and the attached photos (first: lost item, second: found item)" if len(images) == 2 else ""

@@ -14,10 +14,12 @@ router = APIRouter(prefix="/api/me", tags=["account"])
 
 
 def college_view(college: College) -> CollegeView:
+    """Public fields of a college."""
     return CollegeView(id=college.id, name=college.name, code=college.code)
 
 
 def profile(ctx: AppContext, user: User) -> Me:
+    """The signed-in user's profile with their college and role."""
     member = ctx.colleges.membership(user)
     college = ctx.coordinator.repo.get_college(member.college_id) if member else None
     return Me(

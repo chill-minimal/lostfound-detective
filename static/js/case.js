@@ -12,18 +12,32 @@ export async function renderCase(id, params) {
   const saved = findCase(id) || (signedIn() ? { id, token: "" } : null);
   if (!saved) return renderCodeEntry(id);
   if (!$(".case-page", view)) {
-    view.replaceChildren(h("div", { class: "wrap page case-page" },
-      h("div", { class: "skeleton", style: "height:64px;margin-bottom:20px" }),
-      h("div", { class: "skeleton", style: "height:300px" })));
+    view.replaceChildren(
+      h(
+        "div",
+        { class: "wrap page case-page" },
+        h("div", { class: "skeleton", style: "height:64px;margin-bottom:20px" }),
+        h("div", { class: "skeleton", style: "height:300px" }),
+      ),
+    );
   }
   let data;
   try {
     data = await api(`/api/reports/${encodeURIComponent(id)}`, { token: saved.token });
   } catch (err) {
-    view.replaceChildren(h("div", { class: "narrow page" }, h("div", { class: "panel empty" },
-      h("h1", { text: err.status === 404 ? "Case not found" : "Couldn't open this case" }),
-      h("p", { text: err.message }),
-      h("a", { class: "btn", href: "#/reports" }, "Back to my reports"))));
+    view.replaceChildren(
+      h(
+        "div",
+        { class: "narrow page" },
+        h(
+          "div",
+          { class: "panel empty" },
+          h("h1", { text: err.status === 404 ? "Case not found" : "Couldn't open this case" }),
+          h("p", { text: err.message }),
+          h("a", { class: "btn", href: "#/reports" }, "Back to my reports"),
+        ),
+      ),
+    );
     return;
   }
   saveCase({ ...saved, title: data.report.attributes.title });
@@ -47,7 +61,9 @@ export async function pollCase(id) {
       paintCase(id, saved, data, false);
       toast("Your case has an update");
     }
-  } catch { /* temporary network errors are fine to skip */ }
+  } catch {
+    /* temporary network errors are fine to skip */
+  }
 }
 
 export function paintCase(id, saved, data, isNew) {
@@ -57,83 +73,224 @@ export function paintCase(id, saved, data, isNew) {
   const fullCode = `${id}.${saved.token}`;
   const verified = data.matches.find((m) => m.pickup_code);
 
-  const head = h("div", { class: "case-head" },
+  const head = h(
+    "div",
+    { class: "case-head" },
     media(r, "thumb"),
-    h("div", {},
+    h(
+      "div",
+      {},
       h("p", { class: "ref", text: `${isLost ? "Lost item" : "Found item"} · ${ref(r.id)}` }),
       h("h1", { text: r.attributes.title }),
-      h("p", { class: "meta", text: `${r.zone} · reported ${stamp(r.created_at)} by ${data.contact_name}` })));
+      h("p", { class: "meta", text: `${r.zone} · reported ${stamp(r.created_at)} by ${data.contact_name}` }),
+    ),
+  );
 
-  const progress = h("ol", { class: "panel progress", "aria-label": "Case progress" },
-    STAGES[r.kind].map((s, i) => h("li", { "data-state": i < stage || stage === 3 ? "done" : i === stage ? "current" : "todo",
-      "aria-current": i === stage ? "step" : null }, s)));
+  const progress = h(
+    "ol",
+    { class: "panel progress", "aria-label": "Case progress" },
+    STAGES[r.kind].map((s, i) =>
+      h(
+        "li",
+        {
+          "data-state": i < stage || stage === 3 ? "done" : i === stage ? "current" : "todo",
+          "aria-current": i === stage ? "step" : null,
+        },
+        s,
+      ),
+    ),
+  );
 
-  const pickup = verified ? h("section", { class: "pickup", "aria-labelledby": "pickup-title" },
-    h("div", {},
-      h("h2", { id: "pickup-title", text: "Ready to collect" }),
-      h("p", { text: `Go to ${verified.handover_location} and show this code.` })),
-    h("code", { text: verified.pickup_code })) : null;
+  const pickup = verified
+    ? h(
+        "section",
+        { class: "pickup", "aria-labelledby": "pickup-title" },
+        h(
+          "div",
+          {},
+          h("h2", { id: "pickup-title", text: "Ready to collect" }),
+          h("p", { text: `Go to ${verified.handover_location} and show this code.` }),
+        ),
+        h("code", { text: verified.pickup_code }),
+      )
+    : null;
 
-  const newNote = isNew ? h("div", { class: "callout", style: "margin-bottom:20px" },
-    h("div", {},
-      h("b", { text: "Report submitted. " }),
-      "Copy the tracking code on the right if you want to check this from another phone or laptop.")) : null;
+  const newNote = isNew
+    ? h(
+        "div",
+        { class: "callout", style: "margin-bottom:20px" },
+        h(
+          "div",
+          {},
+          h("b", { text: "Report submitted. " }),
+          "Copy the tracking code on the right if you want to check this from another phone or laptop.",
+        ),
+      )
+    : null;
 
-  const matchesPanel = h("section", { class: "panel", "aria-labelledby": "matches-title" },
-    h("h2", { class: "panel-title", id: "matches-title" },
+  const matchesPanel = h(
+    "section",
+    { class: "panel", "aria-labelledby": "matches-title" },
+    h(
+      "h2",
+      { class: "panel-title", id: "matches-title" },
       isLost ? "Possible matches" : "Possible owners",
-      h("span", { class: "muted", text: data.matches.length ? `${data.matches.length} found` : "" })),
+      h("span", { class: "muted", text: data.matches.length ? `${data.matches.length} found` : "" }),
+    ),
     data.matches.length
-      ? h("div", {}, data.matches.map((m) => matchRow(m, id, saved, isLost)))
-      : h("div", { class: "empty" },
+      ? h(
+          "div",
+          {},
+          data.matches.map((m) => matchRow(m, id, saved, isLost)),
+        )
+      : h(
+          "div",
+          { class: "empty" },
           h("h3", { text: isLost ? "No match yet" : "No owner yet" }),
-          h("p", { text: isLost
-            ? "Every item handed in from now on is checked against your report. This page refreshes by itself."
-            : "When the owner reports it lost, they'll show up here. This page refreshes by itself." })));
+          h("p", {
+            text: isLost
+              ? "Every item handed in from now on is checked against your report. This page refreshes by itself."
+              : "When the owner reports it lost, they'll show up here. This page refreshes by itself.",
+          }),
+        ),
+  );
 
-  const updates = h("section", { class: "panel", "aria-labelledby": "updates-title" },
+  const updates = h(
+    "section",
+    { class: "panel", "aria-labelledby": "updates-title" },
     h("h2", { class: "panel-title", id: "updates-title", text: "Updates" }),
     data.notifications.length
-      ? h("ul", { class: "updates" }, data.notifications.map((n) => h("li", {}, n.message, h("time", { datetime: n.created_at, text: ago(n.created_at) }))))
-      : h("p", { class: "empty", style: "padding:20px", text: "No updates yet." }));
+      ? h(
+          "ul",
+          { class: "updates" },
+          data.notifications.map((n) =>
+            h("li", {}, n.message, h("time", { datetime: n.created_at, text: ago(n.created_at) })),
+          ),
+        )
+      : h("p", { class: "empty", style: "padding:20px", text: "No updates yet." }),
+  );
 
-  const activity = h("section", { class: "panel", "aria-labelledby": "activity-title" },
-    h("h2", { class: "panel-title", id: "activity-title" }, "Processing log", h("span", { class: "muted", text: `${data.trace.length} steps` })),
-    h("ol", { class: "activity" }, data.trace.map((e) =>
-      h("li", { class: e.agent === "Coordinator agent" ? "" : "is-ai" },
-        h("div", {},
-          h("div", { class: "who" }, h("b", { text: e.agent }), e.duration_ms !== null && e.duration_ms !== undefined ? h("span", { class: "ms", text: fmtMs(e.duration_ms) }) : null),
-          h("div", { class: "what", text: e.action }),
-          e.detail ? h("div", { class: "why", text: e.detail }) : null)))));
+  const activity = h(
+    "section",
+    { class: "panel", "aria-labelledby": "activity-title" },
+    h(
+      "h2",
+      { class: "panel-title", id: "activity-title" },
+      "Processing log",
+      h("span", { class: "muted", text: `${data.trace.length} steps` }),
+    ),
+    h(
+      "ol",
+      { class: "activity" },
+      data.trace.map((e) =>
+        h(
+          "li",
+          { class: e.agent === "Coordinator agent" ? "" : "is-ai" },
+          h(
+            "div",
+            {},
+            h(
+              "div",
+              { class: "who" },
+              h("b", { text: e.agent }),
+              e.duration_ms !== null && e.duration_ms !== undefined
+                ? h("span", { class: "ms", text: fmtMs(e.duration_ms) })
+                : null,
+            ),
+            h("div", { class: "what", text: e.action }),
+            e.detail ? h("div", { class: "why", text: e.detail }) : null,
+          ),
+        ),
+      ),
+    ),
+  );
 
-  const codePanel = h("section", { class: "panel panel-pad stack", "aria-labelledby": "code-title" },
+  const codePanel = h(
+    "section",
+    { class: "panel panel-pad stack", "aria-labelledby": "code-title" },
     h("h2", { id: "code-title", class: "label", text: "Tracking code" }),
-    h("div", { class: "code-row" }, h("code", { text: fullCode }), h("button", { class: "btn btn-sm", onclick: () => copy(fullCode) }, "Copy")),
-    h("p", { class: "hint", text: "Keep it private. Anyone with it can act on this report." }));
+    h(
+      "div",
+      { class: "code-row" },
+      h("code", { text: fullCode }),
+      h("button", { class: "btn btn-sm", onclick: () => copy(fullCode) }, "Copy"),
+    ),
+    h("p", { class: "hint", text: "Keep it private. Anyone with it can act on this report." }),
+  );
 
-  view.replaceChildren(h("div", { class: "wrap page case-page" },
-    h("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, h("a", { href: "#/reports", text: "My reports" }), h("span", { text: "/" }), h("span", { text: "Case" })),
-    head, progress, newNote, pickup,
-    h("div", { class: "case-grid" },
-      h("div", { class: "stack" }, matchesPanel),
-      h("div", { class: "case-side" }, codePanel, updates, activity))));
+  view.replaceChildren(
+    h(
+      "div",
+      { class: "wrap page case-page" },
+      h(
+        "nav",
+        { class: "crumbs", "aria-label": "Breadcrumb" },
+        h("a", { href: "#/reports", text: "My reports" }),
+        h("span", { text: "/" }),
+        h("span", { text: "Case" }),
+      ),
+      head,
+      progress,
+      newNote,
+      pickup,
+      h(
+        "div",
+        { class: "case-grid" },
+        h("div", { class: "stack" }, matchesPanel),
+        h("div", { class: "case-side" }, codePanel, updates, activity),
+      ),
+    ),
+  );
   focusHeading();
 }
 
 export function renderCodeEntry(id) {
-  const input = h("input", { id: "code", required: true, autocomplete: "off", spellcheck: "false", placeholder: id ? "Paste your tracking code" : "rep_xxxx.xxxxxxxx" });
-  view.replaceChildren(h("div", { class: "narrow page" },
-    h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Open a case" }), h("p", { text: "Enter the tracking code you got when you filed the report." }))),
-    h("form", { class: "panel panel-pad stack", onsubmit: (e) => { e.preventDefault(); openWithCode(input.value, id); } },
-      field("code", "Tracking code", input, null, true),
-      h("div", {}, h("button", { class: "btn btn-primary" }, "Open case")))));
+  const input = h("input", {
+    id: "code",
+    required: true,
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: id ? "Paste your tracking code" : "rep_xxxx.xxxxxxxx",
+  });
+  view.replaceChildren(
+    h(
+      "div",
+      { class: "narrow page" },
+      h(
+        "div",
+        { class: "page-head" },
+        h(
+          "div",
+          {},
+          h("h1", { text: "Open a case" }),
+          h("p", { text: "Enter the tracking code you got when you filed the report." }),
+        ),
+      ),
+      h(
+        "form",
+        {
+          class: "panel panel-pad stack",
+          onsubmit: (e) => {
+            e.preventDefault();
+            openWithCode(input.value, id);
+          },
+        },
+        field("code", "Tracking code", input, null, true),
+        h("div", {}, h("button", { class: "btn btn-primary" }, "Open case")),
+      ),
+    ),
+  );
   focusHeading();
 }
 
 export function openWithCode(raw, expectedId) {
   const value = raw.trim();
   const [id, token] = value.includes(".") ? value.split(".") : [expectedId, value];
-  if (!id || !token) { toast("That doesn't look like a tracking code."); return; }
+  if (!id || !token) {
+    toast("That doesn't look like a tracking code.");
+    return;
+  }
   saveCase({ id, token, kind: "", title: "Case", created: new Date().toISOString() });
-  if (location.hash === `#/case/${id}`) route(); else location.hash = `#/case/${id}`;
+  if (location.hash === `#/case/${id}`) route();
+  else location.hash = `#/case/${id}`;
 }

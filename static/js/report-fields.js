@@ -5,20 +5,48 @@ import { $, $$, h, svg, toast } from "./core.js?v=20";
 export function field(id, text, control, hint, required = false) {
   const hintId = hint ? `${id}-hint` : null;
   if (hintId && !control.getAttribute("aria-describedby")) control.setAttribute("aria-describedby", hintId);
-  return h("div", { class: "field" },
-    h("label", { for: id }, text, required ? h("span", { class: "req", "aria-hidden": "true", text: "*" }) : h("span", { class: "opt", text: " (optional)" })),
+  return h(
+    "div",
+    { class: "field" },
+    h(
+      "label",
+      { for: id },
+      text,
+      required
+        ? h("span", { class: "req", "aria-hidden": "true", text: "*" })
+        : h("span", { class: "opt", text: " (optional)" }),
+    ),
     control,
-    hint ? h("p", { class: "hint", id: hintId }, hint) : null);
+    hint ? h("p", { class: "hint", id: hintId }, hint) : null,
+  );
 }
 
 export function photoPicker(draft) {
-  const preview = h("div", { class: "drop-preview" },
-    draft.file ? h("img", { src: URL.createObjectURL(draft.file), alt: "Preview of the selected photo" })
-      : svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M4 7h3l2-3h6l2 3h3v13H4z" }), svg("circle", { cx: 12, cy: 13, r: 3.5 })));
-  const text = h("div", { class: "drop-text" },
+  const preview = h(
+    "div",
+    { class: "drop-preview" },
+    draft.file
+      ? h("img", { src: URL.createObjectURL(draft.file), alt: "Preview of the selected photo" })
+      : svg(
+          "svg",
+          { viewBox: "0 0 24 24", "aria-hidden": "true" },
+          svg("path", { d: "M4 7h3l2-3h6l2 3h3v13H4z" }),
+          svg("circle", { cx: 12, cy: 13, r: 3.5 }),
+        ),
+  );
+  const text = h(
+    "div",
+    { class: "drop-text" },
     h("b", { text: draft.file ? "Photo added" : "Add a photo" }),
-    h("span", { text: draft.file ? `${draft.file.name} (select to change)` : "Optional. A clear photo makes a match more likely." }));
-  const input = h("input", { type: "file", id: "photo", accept: "image/jpeg,image/png,image/webp", "aria-label": "Photo of the item (optional)",
+    h("span", {
+      text: draft.file ? `${draft.file.name} (select to change)` : "Optional. A clear photo makes a match more likely.",
+    }),
+  );
+  const input = h("input", {
+    type: "file",
+    id: "photo",
+    accept: "image/jpeg,image/png,image/webp",
+    "aria-label": "Photo of the item (optional)",
     onchange: async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -26,8 +54,11 @@ export function photoPicker(draft) {
         draft.file = await shrinkImage(file);
         const holder = input.closest(".drop");
         holder.replaceWith(photoPicker(draft));
-      } catch (err) { toast(err.message); }
-    } });
+      } catch (err) {
+        toast(err.message);
+      }
+    },
+  });
   const drop = h("label", { class: "drop" }, input, preview, text);
   ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, () => drop.classList.add("is-drag")));
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("is-drag")));
@@ -36,7 +67,8 @@ export function photoPicker(draft) {
 
 /** Downscale big photos in the browser: faster uploads, smaller storage, same AI accuracy. */
 export async function shrinkImage(file) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Please choose a JPEG, PNG or WebP photo.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    throw new Error("Please choose a JPEG, PNG or WebP photo.");
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) throw new Error("That photo couldn't be read. Try another one.");
   const maxSide = 1600;
@@ -62,7 +94,8 @@ export function validateStep(form, error, draft) {
   if (draft.when && new Date(draft.when) > new Date(Date.now() + 5 * 60000)) first = first || $("#when", form);
   if (first) {
     const name = first.labels?.[0]?.firstChild?.textContent || "this field";
-    error.textContent = first.id === "when" && first.checkValidity() ? "The date can't be in the future." : `Please complete “${name}”.`;
+    error.textContent =
+      first.id === "when" && first.checkValidity() ? "The date can't be in the future." : `Please complete “${name}”.`;
     error.hidden = false;
     first.setAttribute("aria-invalid", "true");
     first.focus();

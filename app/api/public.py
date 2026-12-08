@@ -21,6 +21,7 @@ ZoneName = Annotated[str, Query(max_length=40)]
 
 @router.get("/health", response_model=Health, include_in_schema=False)
 def health() -> Health:
+    """Liveness check for Cloud Run and uptime monitors."""
     return Health(status="ok", time=utc_now())
 
 
@@ -74,6 +75,7 @@ def board(ctx: Context, user: CurrentUser, query: Annotated[BoardQuery, Depends(
 
 @router.get("/reports/{report_id}/image", include_in_schema=False)
 def report_image(ctx: Context, report_id: str) -> Response:
+    """An item photo, streamed from private storage."""
     report = ctx.coordinator.repo.get_report(report_id)
     stored = ctx.coordinator.images.get(report.image_id) if report and report.image_id else None
     if stored is None:

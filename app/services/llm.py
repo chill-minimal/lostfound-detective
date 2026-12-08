@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol, TypeVar, override
 
 from pydantic import BaseModel, ValidationError
 
@@ -31,10 +31,11 @@ class StructuredLLM(Protocol):
         """`deep=True` allows more reasoning for judgement calls; extraction stays fast."""
         ...
 
-    def embed(self, text: str) -> list[float] | None: ...
+    def embed(self, text: str) -> list[float] | None:
+        """A semantic embedding of the text, or None when unavailable."""
 
 
-class GeminiLLM:
+class GeminiLLM(StructuredLLM):
     """Gemini via Vertex AI. Authenticates with Application Default Credentials.
 
     Each call tries the primary model once with a tight deadline, then fails over
@@ -62,6 +63,7 @@ class GeminiLLM:
             http_options=genai.types.HttpOptions(timeout=8_000, retry_options=no_retry),
         )
 
+    @override
     def generate(self, prompt: str, schema: type[T], images: Sequence[Image] = (), deep: bool = False) -> T | None:
         types = self._types
         contents: list[Any] = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
@@ -87,6 +89,7 @@ class GeminiLLM:
                 logger.warning("%s call failed (%s: %s)", model, type(exc).__name__, str(exc)[:120])
         return None
 
+    @override
     def embed(self, text: str) -> list[float] | None:
         try:
             response = self._embed_client.models.embed_content(

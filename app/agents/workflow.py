@@ -24,14 +24,20 @@ class WorkflowError(Exception):
 
 
 class NotFoundError(WorkflowError):
+    """The report or match does not exist (HTTP 404)."""
+
     status_code = 404
 
 
 class ForbiddenError(WorkflowError):
+    """The caller does not own this report or match (HTTP 403)."""
+
     status_code = 403
 
 
 class ConflictError(WorkflowError):
+    """The request clashes with the current state, e.g. an already claimed item (HTTP 409)."""
+
     status_code = 409
 
 
@@ -61,6 +67,8 @@ class NewReport:
 
 @dataclass(slots=True)
 class SubmitResult:
+    """A filed report with its one-time tracking code and candidate matches."""
+
     report: Report
     token: str
     matches: list[Match]
@@ -68,6 +76,8 @@ class SubmitResult:
 
 @dataclass(slots=True)
 class OwnerView:
+    """A report as its owner sees it: matches with their counterparts, and notifications."""
+
     report: Report
     matches: list[tuple[Match, Report]]
     notifications: list[Notification]
@@ -75,6 +85,8 @@ class OwnerView:
 
 @dataclass(slots=True)
 class VerifyResult:
+    """Outcome of grading a claim: pass or fail, attempts left, and pickup details on success."""
+
     passed: bool
     confidence: float
     feedback: str

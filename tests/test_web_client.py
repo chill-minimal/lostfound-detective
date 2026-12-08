@@ -202,8 +202,9 @@ def test_dependencies_are_pinned(requirements):
     assert all("==" in line for line in lines), lines
 
 
-@pytest.mark.parametrize("pattern", ["app/**/*.py", "static/js/*.js"])
-def test_every_source_file_stays_small(pattern):
+@pytest.mark.parametrize(("pattern", "limit"), [("app/**/*.py", 200), ("static/js/*.js", 400)])
+def test_every_source_file_stays_small(pattern, limit):
+    """Python modules stay under 200 lines; Prettier-formatted client modules under 400."""
     sizes = {p.name: len(p.read_text(encoding="utf-8").splitlines()) for p in ROOT.glob(pattern)}
     assert sizes
-    assert max(sizes.values()) <= 200, {name: n for name, n in sizes.items() if n > 200}
+    assert max(sizes.values()) <= limit, {name: n for name, n in sizes.items() if n > limit}

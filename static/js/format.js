@@ -23,8 +23,13 @@ export function ago(iso) {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-export const ref = (id) => `LF-${id.slice(-5).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
-export const stamp = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const ref = (id) =>
+  `LF-${id
+    .slice(-5)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "X")}`;
+export const stamp = (iso) =>
+  new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 export const STAGES = {

@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Final
+from typing import Final, override
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -58,6 +58,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "Cross-Origin-Opener-Policy": "same-origin-allow-popups" if GOOGLE_SIGN_IN in csp else "same-origin",
         }
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         for name, value in self._headers.items():
@@ -90,6 +91,7 @@ class RateLimiter:
         self._lock = threading.Lock()
 
     def allow(self, key: str, now: float | None = None) -> bool:
+        """Record a request for `key` and say whether it is within the limit."""
         now = time.monotonic() if now is None else now
         with self._lock:
             hits = self._hits[key]
@@ -110,6 +112,7 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._max = max_bytes
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         declared = request.headers.get("content-length", "0")
         if not declared.isdigit() or int(declared) > self._max:
@@ -124,6 +127,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._limiter = limiter
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.method == "POST" and not self._limiter.allow(client_ip(request)):
             return JSONResponse(

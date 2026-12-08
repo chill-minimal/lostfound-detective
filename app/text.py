@@ -46,6 +46,7 @@ def tokens(text: str) -> set[str]:
 
 
 def jaccard(a: Iterable[str], b: Iterable[str]) -> float:
+    """Jaccard similarity of two word sets."""
     set_a, set_b = set(a), set(b)
     if not set_a or not set_b:
         return 0.0
@@ -61,6 +62,7 @@ def overlap(a: Iterable[str], b: Iterable[str]) -> float:
 
 
 def find_color(text: str) -> str:
+    """The first colour word in the text, normalised (gray becomes grey)."""
     words = _WORD.findall(text.lower())
     for word in words:
         if word in COLORS:

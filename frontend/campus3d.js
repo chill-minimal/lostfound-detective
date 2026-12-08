@@ -81,7 +81,9 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
   controls.rotateSpeed = coarse ? 0.7 : 0.9;
   controls.target.set(0, 0, 2);
   renderer.domElement.style.touchAction = "none";
-  controls.addEventListener("start", () => { controls.autoRotate = false; });
+  controls.addEventListener("start", () => {
+    controls.autoRotate = false;
+  });
 
   scene.add(new HemisphereLight(0xfff4e0, 0x0d0d10, 0.9));
   scene.add(new AmbientLight(0xffffff, 0.15));
@@ -93,7 +95,10 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
   sun.shadow.radius = 4;
   scene.add(sun);
 
-  const ground = new Mesh(new PlaneGeometry(220, 220), new MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }));
+  const ground = new Mesh(
+    new PlaneGeometry(220, 220),
+    new MeshStandardMaterial({ color: COLORS.ground, roughness: 1 }),
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -115,7 +120,10 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
   function clear(group) {
     for (const child of [...group.children]) {
       group.remove(child);
-      child.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+      child.traverse?.((o) => {
+        o.geometry?.dispose();
+        o.material?.dispose?.();
+      });
     }
   }
 
@@ -161,7 +169,12 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
       let pin = null;
       if (zone.lost) {
         pin = new Group();
-        const pinMat = new MeshStandardMaterial({ color: COLORS.lost, emissive: COLORS.lost, emissiveIntensity: 0.35, roughness: 0.4 });
+        const pinMat = new MeshStandardMaterial({
+          color: COLORS.lost,
+          emissive: COLORS.lost,
+          emissiveIntensity: 0.35,
+          roughness: 0.4,
+        });
         const head = new Mesh(new SphereGeometry(0.55, 24, 16), pinMat);
         head.position.y = 1.25;
         const tip = new Mesh(new ConeGeometry(0.3, 0.9, 20), pinMat);
@@ -180,7 +193,9 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
       label.append(name);
       if (zone.found || zone.lost) {
         const meta = document.createElement("small");
-        meta.textContent = [zone.found ? `${zone.found} found` : "", zone.lost ? `${zone.lost} lost` : ""].filter(Boolean).join(" · ");
+        meta.textContent = [zone.found ? `${zone.found} found` : "", zone.lost ? `${zone.lost} lost` : ""]
+          .filter(Boolean)
+          .join(" · ");
         label.append(meta);
       } else {
         label.classList.add("is-quiet");
@@ -227,7 +242,10 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
 
   function pick(event) {
     const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects([...buildings.values()].map((b) => b.mesh))[0];
     return hit ? hit.object.userData.zone : null;
@@ -238,8 +256,12 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
     hovered = pick(e);
     renderer.domElement.style.cursor = hovered ? "pointer" : coarse ? "default" : "grab";
   });
-  renderer.domElement.addEventListener("pointerleave", () => { hovered = null; });
-  renderer.domElement.addEventListener("pointerdown", (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener("pointerleave", () => {
+    hovered = null;
+  });
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    downAt = { x: e.clientX, y: e.clientY };
+  });
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return; // it was a drag
     const name = pick(e);
@@ -263,7 +285,11 @@ export function createCampus(container, { roads = [], onSelect = () => {} } = {}
       const h = Math.max(0.001, b.height * eased + b.lift);
       b.mesh.scale.y = h;
       b.mesh.position.y = h / 2;
-      b.mesh.material.emissiveIntensity = MathUtils.lerp(b.mesh.material.emissiveIntensity, hovered === name && b.zone.found ? 0.18 : 0, 0.18);
+      b.mesh.material.emissiveIntensity = MathUtils.lerp(
+        b.mesh.material.emissiveIntensity,
+        hovered === name && b.zone.found ? 0.18 : 0,
+        0.18,
+      );
       if (b.pin) b.pin.position.y = h + 0.2 + (reduceMotion ? 0 : Math.sin(t * 2.2 + i) * 0.18);
 
       projected.set(b.mesh.position.x, h + (b.pin ? 2.4 : 0.9), b.mesh.position.z).project(camera);

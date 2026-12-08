@@ -4,10 +4,21 @@ import { authEnabled } from "./auth.js?v=20";
 import { $, $$, api, focusHeading, h, media, state, svg, view } from "./core.js?v=20";
 import { label, ref, stamp } from "./format.js?v=20";
 
-export const ROADS = [["Main Gate", "Admin Block"], ["Admin Block", "Library"], ["Library", "Academic Block A"],
-  ["Academic Block A", "Academic Block B"], ["Academic Block B", "Labs Block"], ["Library", "Canteen"],
-  ["Canteen", "Auditorium"], ["Auditorium", "Parking"], ["Parking", "Main Gate"], ["Main Gate", "Bus Stop"],
-  ["Labs Block", "Sports Ground"], ["Sports Ground", "Girls Hostel"], ["Academic Block B", "Boys Hostel"]];
+export const ROADS = [
+  ["Main Gate", "Admin Block"],
+  ["Admin Block", "Library"],
+  ["Library", "Academic Block A"],
+  ["Academic Block A", "Academic Block B"],
+  ["Academic Block B", "Labs Block"],
+  ["Library", "Canteen"],
+  ["Canteen", "Auditorium"],
+  ["Auditorium", "Parking"],
+  ["Parking", "Main Gate"],
+  ["Main Gate", "Bus Stop"],
+  ["Labs Block", "Sports Ground"],
+  ["Sports Ground", "Girls Hostel"],
+  ["Academic Block B", "Boys Hostel"],
+];
 
 export function setSheet(stateName) {
   const sheet = $("#sheet");
@@ -18,31 +29,93 @@ export function setSheet(stateName) {
 
 export async function renderExplore() {
   view.replaceChildren(
-    h("div", { class: "explore" },
+    h(
+      "div",
+      { class: "explore" },
       h("div", { class: "c3d", id: "c3d" }),
-      h("div", { class: "hud", "aria-live": "polite" },
+      h(
+        "div",
+        { class: "hud", "aria-live": "polite" },
         h("div", { class: "hud-stats", id: "hud-stats" }),
-        h("p", { class: "hud-hint", text: "Drag to turn the campus. Tap a block to see what was found there." })),
-      h("section", { class: "sheet", id: "sheet", "data-state": "peek", "aria-labelledby": "sheet-title" },
-        h("button", { type: "button", class: "sheet-handle", "aria-label": "Expand list", "aria-expanded": "false",
-          onclick: () => setSheet($("#sheet").dataset.state === "full" ? "peek" : "full") }, h("span")),
-        h("div", { class: "sheet-head" },
-          h("div", {},
+        h("p", { class: "hud-hint", text: "Drag to turn the campus. Tap a block to see what was found there." }),
+      ),
+      h(
+        "section",
+        { class: "sheet", id: "sheet", "data-state": "peek", "aria-labelledby": "sheet-title" },
+        h(
+          "button",
+          {
+            type: "button",
+            class: "sheet-handle",
+            "aria-label": "Expand list",
+            "aria-expanded": "false",
+            onclick: () => setSheet($("#sheet").dataset.state === "full" ? "peek" : "full"),
+          },
+          h("span"),
+        ),
+        h(
+          "div",
+          { class: "sheet-head" },
+          h(
+            "div",
+            {},
             h("h1", { id: "sheet-title", text: "Found items" }),
-            h("p", { class: "sheet-college", text: state.me?.college ? state.me.college.name : (authEnabled() ? "Demo campus · sign in with your college code to see yours" : "Demo campus · open to everyone") }),
-            h("p", { class: "sheet-sub", id: "results-label", role: "status", text: "Loading…" })),
-          h("a", { class: "btn btn-sm btn-primary", href: "#/report?kind=lost" }, "Lost something?")),
-        h("div", { class: "sheet-tools" },
-          h("div", { class: "search" },
-            svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7 }), svg("path", { d: "m20 20-3.5-3.5" })),
+            h("p", {
+              class: "sheet-college",
+              text: state.me?.college
+                ? state.me.college.name
+                : authEnabled()
+                  ? "Demo campus · sign in with your college code to see yours"
+                  : "Demo campus · open to everyone",
+            }),
+            h("p", { class: "sheet-sub", id: "results-label", role: "status", text: "Loading…" }),
+          ),
+          h("a", { class: "btn btn-sm btn-primary", href: "#/report?kind=lost" }, "Lost something?"),
+        ),
+        h(
+          "div",
+          { class: "sheet-tools" },
+          h(
+            "div",
+            { class: "search" },
+            svg(
+              "svg",
+              { viewBox: "0 0 24 24", "aria-hidden": "true" },
+              svg("circle", { cx: 11, cy: 11, r: 7 }),
+              svg("path", { d: "m20 20-3.5-3.5" }),
+            ),
             h("label", { for: "q", class: "sr-only", text: "Search" }),
-            h("input", { id: "q", type: "search", placeholder: "Search items", maxlength: "60", value: state.filters.q,
+            h("input", {
+              id: "q",
+              type: "search",
+              placeholder: "Search items",
+              maxlength: "60",
+              value: state.filters.q,
               onfocus: () => setSheet("full"),
-              oninput: (e) => { state.filters.q = e.target.value; renderResults(); } })),
+              oninput: (e) => {
+                state.filters.q = e.target.value;
+                renderResults();
+              },
+            }),
+          ),
           h("label", { for: "f-category", class: "sr-only", text: "Category" }),
-          h("select", { id: "f-category", onchange: (e) => { state.filters.category = e.target.value; renderResults(); } })),
+          h("select", {
+            id: "f-category",
+            onchange: (e) => {
+              state.filters.category = e.target.value;
+              renderResults();
+            },
+          }),
+        ),
         h("div", { class: "loc-strip", id: "hotspots", role: "group", "aria-label": "Filter by location" }),
-        h("div", { class: "sheet-list", id: "results" }, Array.from({ length: 4 }, () => h("div", { class: "skeleton", style: "height:58px;margin:10px 0" }))))));
+        h(
+          "div",
+          { class: "sheet-list", id: "results" },
+          Array.from({ length: 4 }, () => h("div", { class: "skeleton", style: "height:58px;margin:10px 0" })),
+        ),
+      ),
+    ),
+  );
   focusHeading();
 
   const [items, stats, insights] = await Promise.all([
@@ -52,14 +125,24 @@ export async function renderExplore() {
   ]);
   if (stats) {
     $("#hud-stats").replaceChildren(
-      ...[[stats.found, "handed in"], [stats.returned, "returned"], [stats.lost, "reported lost"]].map(([n, t]) =>
-        h("div", { class: "hud-stat" }, h("b", { text: String(n) }), h("span", { text: t }))));
+      ...[
+        [stats.found, "handed in"],
+        [stats.returned, "returned"],
+        [stats.lost, "reported lost"],
+      ].map(([n, t]) => h("div", { class: "hud-stat" }, h("b", { text: String(n) }), h("span", { text: t }))),
+    );
   }
   if (!items) {
     $("#results-label").textContent = "";
-    $("#results").replaceChildren(h("div", { class: "empty" },
-      h("h3", { text: "The list didn't load" }), h("p", { text: "Check your connection and try again." }),
-      h("button", { class: "btn", onclick: renderExplore }, "Try again")));
+    $("#results").replaceChildren(
+      h(
+        "div",
+        { class: "empty" },
+        h("h3", { text: "The list didn't load" }),
+        h("p", { text: "Check your connection and try again." }),
+        h("button", { class: "btn", onclick: renderExplore }, "Try again"),
+      ),
+    );
     return;
   }
   state.items = items;
@@ -87,65 +170,123 @@ export function renderResults() {
   const base = state.items;
   const byCat = (c) => base.filter((it) => it.attributes.category === c && (!zone || it.zone === zone)).length;
   const select = $("#f-category");
-  select.replaceChildren(h("option", { value: "", text: "All types" }),
-    ...state.meta.categories.filter((c) => byCat(c) > 0 || c === category).map((c) => h("option", { value: c, text: `${label(c)} (${byCat(c)})` })));
+  select.replaceChildren(
+    h("option", { value: "", text: "All types" }),
+    ...state.meta.categories
+      .filter((c) => byCat(c) > 0 || c === category)
+      .map((c) => h("option", { value: c, text: `${label(c)} (${byCat(c)})` })),
+  );
   select.value = category;
 
   const list = filtered();
-  $("#results-label").textContent = zone
-    ? `${list.length} at ${zone}`
-    : `${list.length} waiting to be collected`;
+  $("#results-label").textContent = zone ? `${list.length} at ${zone}` : `${list.length} waiting to be collected`;
 
   const box = $("#results");
   if (!list.length) {
-    box.replaceChildren(h("div", { class: "empty" },
-      h("h3", { text: base.length ? "Nothing here yet" : "Nothing handed in yet" }),
-      h("p", { text: "Report what you lost. You'll be told when a matching item is handed in." }),
-      h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item")));
+    box.replaceChildren(
+      h(
+        "div",
+        { class: "empty" },
+        h("h3", { text: base.length ? "Nothing here yet" : "Nothing handed in yet" }),
+        h("p", { text: "Report what you lost. You'll be told when a matching item is handed in." }),
+        h("a", { class: "btn btn-primary", href: "#/report?kind=lost" }, "Report a lost item"),
+      ),
+    );
     return;
   }
-  box.replaceChildren(...list.map((it) =>
-    h("button", { type: "button", class: "item-row", onclick: () => openItem(it), "aria-label": `${it.attributes.title}, ${it.zone}, ${stamp(it.occurred_at)}` },
-      media(it, "thumb"),
-      h("span", { class: "li-main" },
-        h("span", { class: "li-title", text: it.attributes.title }),
-        h("span", { class: "li-sub", text: `${it.zone} · ${stamp(it.occurred_at)}` })),
-      h("span", { class: "ref", text: ref(it.id) }))));
+  box.replaceChildren(
+    ...list.map((it) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "item-row",
+          onclick: () => openItem(it),
+          "aria-label": `${it.attributes.title}, ${it.zone}, ${stamp(it.occurred_at)}`,
+        },
+        media(it, "thumb"),
+        h(
+          "span",
+          { class: "li-main" },
+          h("span", { class: "li-title", text: it.attributes.title }),
+          h("span", { class: "li-sub", text: `${it.zone} · ${stamp(it.occurred_at)}` }),
+        ),
+        h("span", { class: "ref", text: ref(it.id) }),
+      ),
+    ),
+  );
 }
 
 export function openItem(it) {
   const dlg = $("#item-dialog");
   const a = it.attributes;
   dlg.replaceChildren(
-    h("div", { class: "dialog-body" },
+    h(
+      "div",
+      { class: "dialog-body" },
       h("span", { class: "grabber", "aria-hidden": "true" }),
-      h("div", { class: "dialog-head" },
+      h(
+        "div",
+        { class: "dialog-head" },
         h("div", {}, h("p", { class: "ref", text: ref(it.id) }), h("h2", { id: "item-dialog-title", text: a.title })),
-        h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => dlg.close() }, "×")),
+        h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => dlg.close() }, "×"),
+      ),
       it.has_image ? media(it, "item-photo") : null,
       h("p", { class: "muted", text: it.description }),
-      h("dl", { class: "facts" },
-        h("dt", { text: "Found at" }), h("dd", { text: it.zone }),
-        h("dt", { text: "Handed in" }), h("dd", { text: new Date(it.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) }),
-        h("dt", { text: "Type" }), h("dd", { text: label(a.category) }),
+      h(
+        "dl",
+        { class: "facts" },
+        h("dt", { text: "Found at" }),
+        h("dd", { text: it.zone }),
+        h("dt", { text: "Handed in" }),
+        h("dd", {
+          text: new Date(it.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }),
+        }),
+        h("dt", { text: "Type" }),
+        h("dd", { text: label(a.category) }),
         a.color ? [h("dt", { text: "Colour" }), h("dd", { text: label(a.color) })] : null,
         a.brand ? [h("dt", { text: "Brand" }), h("dd", { text: a.brand.toUpperCase() })] : null,
-        a.features.length ? [h("dt", { text: "Marks" }), h("dd", { text: a.features.join(", ") })] : null),
-      h("p", { class: "hint", text: "To claim it, report it as lost in your own words. If it matches, you'll answer two questions about it before you can collect it." }),
-      h("a", { class: "btn btn-gold btn-lg btn-block", href: `#/report?kind=lost&item=${encodeURIComponent(it.id)}`, onclick: () => dlg.close() }, "This is mine")));
+        a.features.length ? [h("dt", { text: "Marks" }), h("dd", { text: a.features.join(", ") })] : null,
+      ),
+      h("p", {
+        class: "hint",
+        text: "To claim it, report it as lost in your own words. If it matches, you'll answer two questions about it before you can collect it.",
+      }),
+      h(
+        "a",
+        {
+          class: "btn btn-gold btn-lg btn-block",
+          href: `#/report?kind=lost&item=${encodeURIComponent(it.id)}`,
+          onclick: () => dlg.close(),
+        },
+        "This is mine",
+      ),
+    ),
+  );
   dlg.showModal();
 }
 
 export async function drawCampus() {
   if (!state.insights) return;
   const zones = state.insights.zones;
-  const rows = [...zones].filter((z) => z.found + z.lost).sort((a, b) => (b.found + b.lost) - (a.found + a.lost));
-  $("#hotspots").replaceChildren(...rows.map((z) =>
-    h("button", { type: "button", class: "loc-chip", "data-zone": z.name, "aria-pressed": String(state.filters.zone === z.name),
-      onclick: () => setZone(state.filters.zone === z.name ? "" : z.name) },
-    h("span", { text: z.name }),
-    h("b", { text: String(z.found) }),
-    z.lost ? h("i", { text: `${z.lost} lost` }) : null)));
+  const rows = [...zones].filter((z) => z.found + z.lost).sort((a, b) => b.found + b.lost - (a.found + a.lost));
+  $("#hotspots").replaceChildren(
+    ...rows.map((z) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "loc-chip",
+          "data-zone": z.name,
+          "aria-pressed": String(state.filters.zone === z.name),
+          onclick: () => setZone(state.filters.zone === z.name ? "" : z.name),
+        },
+        h("span", { text: z.name }),
+        h("b", { text: String(z.found) }),
+        z.lost ? h("i", { text: `${z.lost} lost` }) : null,
+      ),
+    ),
+  );
 
   const host = $("#c3d");
   if (!host) return;
@@ -153,7 +294,13 @@ export async function drawCampus() {
     if (!state.campus) {
       const { createCampus } = await import("../campus3d.js?v=20");
       if (!$("#c3d")) return; // navigated away while loading
-      state.campus = createCampus(host, { roads: ROADS, onSelect: (name) => { setZone(name); setSheet("peek"); } });
+      state.campus = createCampus(host, {
+        roads: ROADS,
+        onSelect: (name) => {
+          setZone(name);
+          setSheet("peek");
+        },
+      });
     }
     state.campus.update(zones);
     state.campus.setActive(state.filters.zone);

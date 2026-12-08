@@ -42,6 +42,7 @@ class Settings:
 
     @property
     def use_cloud_storage(self) -> bool:
+        """Photos go to Cloud Storage only in the Firestore (production) setup."""
         return bool(self.bucket_name) and self.storage_backend == "firestore"
 
 

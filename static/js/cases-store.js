@@ -4,7 +4,11 @@ import { $ } from "./core.js?v=20";
 
 export const CASES_KEY = "lfd.cases.v2";
 export function cases() {
-  try { return JSON.parse(localStorage.getItem(CASES_KEY) || "[]"); } catch { return []; }
+  try {
+    return JSON.parse(localStorage.getItem(CASES_KEY) || "[]");
+  } catch {
+    return [];
+  }
 }
 export function saveCase(entry) {
   const list = cases().filter((c) => c.id !== entry.id);

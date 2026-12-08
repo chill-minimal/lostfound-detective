@@ -43,6 +43,7 @@ def _same_or_unknown(a: str, b: str) -> float:
 
 
 def cosine(a: list[float], b: list[float]) -> float:
+    """Cosine similarity of two vectors; 0 when either is empty or the sizes differ."""
     if not a or not b or len(a) != len(b):
         return 0.0
     dot = sum(x * y for x, y in zip(a, b, strict=True))
@@ -117,6 +118,8 @@ class _Signals:
 
 
 class MatcherAgent:
+    """Deterministic, explainable scoring of lost reports against found reports."""
+
     name = "Matcher agent"
 
     def __init__(self, threshold: float) -> None:
@@ -143,6 +146,7 @@ class MatcherAgent:
 
     @staticmethod
     def total(breakdown: ScoreBreakdown) -> float:
+        """Weighted total of a breakdown, capped below 1 because verification decides."""
         raw = sum(float(getattr(breakdown, key)) * w for key, w in WEIGHTS.items())
         return round(min(raw, MAX_SCORE), 3)
 

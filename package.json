@@ -5,14 +5,17 @@
   "scripts": {
     "build": "esbuild frontend/campus3d.js --bundle --minify --format=esm --target=es2020 --outfile=static/campus3d.js",
     "lint": "eslint static/js frontend/campus3d.js tests/js",
-    "check": "npm run lint && npm test",
-    "test": "node --test tests/js/*.test.js"
+    "check": "npm run lint && npm run format:check && npm test",
+    "test": "node --test tests/js/*.test.js",
+    "format": "prettier --write static/js static/styles.css tests/js frontend/campus3d.js",
+    "format:check": "prettier --check static/js static/styles.css tests/js frontend/campus3d.js"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
     "esbuild": "0.24.2",
     "eslint": "9.17.0",
     "globals": "15.14.0",
+    "prettier": "3.4.2",
     "three": "0.187.0"
   },
   "type": "module"

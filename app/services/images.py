@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Final, Protocol
+from typing import Final, Protocol, override
 
 from app.models import new_id
 
@@ -33,27 +33,36 @@ def detect_image_type(data: bytes, max_bytes: int) -> str:
 
 
 class ImageStore(Protocol):
-    def put(self, data: bytes, mime_type: str) -> str: ...
-    def get(self, image_id: str) -> tuple[bytes, str] | None: ...
+    """Where item photos are kept."""
+
+    def put(self, data: bytes, mime_type: str) -> str:
+        """Store a photo and return its ID."""
+
+    def get(self, image_id: str) -> tuple[bytes, str] | None:
+        """A stored photo and its MIME type, or None."""
 
 
-class InMemoryImageStore:
+class InMemoryImageStore(ImageStore):
+    """Photos kept in memory, for local runs and tests."""
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._images: dict[str, tuple[bytes, str]] = {}
 
+    @override
     def put(self, data: bytes, mime_type: str) -> str:
         image_id = new_id("img")
         with self._lock:
             self._images[image_id] = (data, mime_type)
         return image_id
 
+    @override
     def get(self, image_id: str) -> tuple[bytes, str] | None:
         with self._lock:
             return self._images.get(image_id)
 
 
-class CloudStorageImageStore:
+class CloudStorageImageStore(ImageStore):
     """Private bucket; images are streamed through the API, never made public."""
 
     def __init__(self, bucket_name: str, project_id: str) -> None:
@@ -61,11 +70,13 @@ class CloudStorageImageStore:
 
         self._bucket = Client(project=project_id or None).bucket(bucket_name)
 
+    @override
     def put(self, data: bytes, mime_type: str) -> str:
         image_id = new_id("img")
         self._bucket.blob(f"items/{image_id}").upload_from_string(data, content_type=mime_type)
         return image_id
 
+    @override
     def get(self, image_id: str) -> tuple[bytes, str] | None:
         from google.api_core.exceptions import NotFound
 

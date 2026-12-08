@@ -30,11 +30,15 @@ CODE_PATTERN = re.compile(r"^[A-Z0-9-]{4,20}$")
 
 
 class Role(StrEnum):
+    """A user's role in their college."""
+
     MEMBER = "member"
     ADMIN = "admin"
 
 
 class College(BaseModel):
+    """A tenant: every report belongs to exactly one college."""
+
     id: str = Field(default_factory=lambda: new_id("col"))
     name: str = Field(min_length=2, max_length=80)
     code: str
@@ -43,6 +47,8 @@ class College(BaseModel):
 
 
 class Member(BaseModel):
+    """A Google account's membership in a college."""
+
     sub: str
     email: str
     name: str
@@ -56,10 +62,12 @@ class CollegeError(ValueError):
 
 
 def normalise_code(code: str) -> str:
+    """Codes are compared upper-case without spaces."""
     return code.strip().upper().replace(" ", "")
 
 
 def hash_code(code: str) -> str:
+    """SHA-256 of a normalised code; admin codes are stored only this way."""
     return hashlib.sha256(normalise_code(code).encode()).hexdigest()
 
 
@@ -69,14 +77,18 @@ def college_of(report_college_id: str) -> str:
 
 
 class CollegeService:
+    """Creates colleges, handles joining with a code, and answers who may see what."""
+
     def __init__(self, repo: Repository, super_admins: frozenset[str]) -> None:
         self.repo = repo
         self.super_admins = super_admins
 
     def is_super(self, user: User | None) -> bool:
+        """True for accounts listed in ADMIN_EMAILS."""
         return bool(user and user.email.lower() in self.super_admins)
 
     def ensure_demo(self) -> College:
+        """Create the public test college on first start and return it."""
         demo = self.repo.get_college(DEMO_COLLEGE_ID)
         if demo is None:
             demo = College(
@@ -101,6 +113,7 @@ class CollegeService:
         return college, admin_code
 
     def join(self, user: User, code: str) -> Member:
+        """Join a college with its student code, or its admin code to become an admin."""
         code = normalise_code(code)
         college = self.repo.college_by_code(code)
         role = Role.MEMBER
@@ -114,9 +127,11 @@ class CollegeService:
         return member
 
     def membership(self, user: User | None) -> Member | None:
+        """The user's college membership, or None."""
         return self.repo.get_member(user.sub) if user else None
 
     def can_view(self, user: User | None, member: Member | None, college_id: str) -> bool:
+        """True for super admins, and for admins of that college."""
         if self.is_super(user):
             return True
         return bool(member and member.role is Role.ADMIN and hmac.compare_digest(member.college_id, college_id))

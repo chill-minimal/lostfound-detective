@@ -30,6 +30,7 @@ FAR_METRES: Final[float] = 700.0
 
 
 def is_known_zone(zone: str) -> bool:
+    """True when the zone is one of the campus locations."""
     return zone in ZONES
 
 

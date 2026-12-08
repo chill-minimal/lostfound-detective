@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from typing import Final
+from typing import Final, override
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -36,6 +36,7 @@ def is_same_origin(origin: str | None, host: str | None) -> bool:
 class SameOriginMiddleware(BaseHTTPMiddleware):
     """Rejects cross-site writes (CSRF) with 403 before they reach a handler."""
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.method in UNSAFE_METHODS and not is_same_origin(
             request.headers.get("origin"), request.headers.get("host")
@@ -53,6 +54,7 @@ def request_id_of(request: Request) -> str:
 class RequestIdMiddleware(BaseHTTPMiddleware):
     """Tags every request and response with an ID that also appears in logs and error bodies."""
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         request.state.request_id = request_id_of(request)
         response = await call_next(request)

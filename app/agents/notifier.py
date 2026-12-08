@@ -7,17 +7,21 @@ from app.services.repository import Repository
 
 
 class NotifierAgent:
+    """Sends in-app notifications to the people behind each report."""
+
     name = "Notifier agent"
 
     def __init__(self, repo: Repository) -> None:
         self._repo = repo
 
     def notify(self, report_id: str, message: str) -> Notification:
+        """Store a notification for a report and return it."""
         notification = Notification(report_id=report_id, message=message)
         self._repo.add_notification(notification)
         return notification
 
     def announce_match(self, match: Match) -> None:
+        """Tell both sides that a candidate match was found."""
         pct = round(match.score * 100)
         self.notify(
             match.lost_id,

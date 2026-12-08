@@ -15,7 +15,9 @@ export function readSession() {
   try {
     const s = JSON.parse(sessionStorage.getItem(AUTH_KEY) || "null");
     return s && s.exp * 1000 > Date.now() + 30000 ? s : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 state.user = readSession();
 export const signedIn = () => Boolean(state.user && state.user.exp * 1000 > Date.now() + 30000);
@@ -76,23 +78,43 @@ export async function signInButton(host, width = 240) {
     return;
   }
   host.replaceChildren();
-  google.accounts.id.renderButton(host, { theme: "filled_black", size: "large", shape: "rectangular", text: "signin_with", width });
+  google.accounts.id.renderButton(host, {
+    theme: "filled_black",
+    size: "large",
+    shape: "rectangular",
+    text: "signin_with",
+    width,
+  });
 }
 
 export function accountChip(compact = false) {
   const u = state.user;
-  return h("div", { class: `account${compact ? " is-compact" : ""}` },
-    u.picture ? h("img", { src: u.picture, alt: "", referrerpolicy: "no-referrer", width: "32", height: "32" }) : h("span", { class: "avatar", text: u.name[0] }),
-    h("div", { class: "account-text" }, h("b", { text: u.name }),
-      h("span", { text: state.me?.college ? `${state.me.college.name}${state.me.role === "admin" ? " · admin" : ""}` : u.email })),
-    h("button", { type: "button", class: "btn-link", onclick: signOut }, "Sign out"));
+  return h(
+    "div",
+    { class: `account${compact ? " is-compact" : ""}` },
+    u.picture
+      ? h("img", { src: u.picture, alt: "", referrerpolicy: "no-referrer", width: "32", height: "32" })
+      : h("span", { class: "avatar", text: u.name[0] }),
+    h(
+      "div",
+      { class: "account-text" },
+      h("b", { text: u.name }),
+      h("span", {
+        text: state.me?.college ? `${state.me.college.name}${state.me.role === "admin" ? " · admin" : ""}` : u.email,
+      }),
+    ),
+    h("button", { type: "button", class: "btn-link", onclick: signOut }, "Sign out"),
+  );
 }
 
 export function renderAccount() {
   for (const link of $$('[data-nav="admin"]')) link.hidden = !isAdmin();
   const host = $("#rail-user");
   if (!host) return;
-  if (!authEnabled()) { host.replaceChildren(); return; }
+  if (!authEnabled()) {
+    host.replaceChildren();
+    return;
+  }
   if (signedIn()) host.replaceChildren(accountChip());
   else signInButton(host, 214);
 }
@@ -100,23 +122,48 @@ export function renderAccount() {
 export function signInGate(title, why) {
   if (!authEnabled()) {
     // Sign-in is switched off on this deployment (open demo mode): say so plainly.
-    view.replaceChildren(h("div", { class: "narrow page" },
-      h("div", { class: "panel panel-pad gate" },
-        h("h1", { text: title }),
-        h("p", { class: "muted", text: "Google sign-in is switched off on this demo deployment so anyone can try the app without an account. Everything else works: report items, see matches, verify ownership and hand items over." }),
-        h("p", { class: "hint" }, "The admin endpoints are documented in the ", h("a", { href: "/api/docs" }, "API reference"), "."),
-        testCodesNote())));
+    view.replaceChildren(
+      h(
+        "div",
+        { class: "narrow page" },
+        h(
+          "div",
+          { class: "panel panel-pad gate" },
+          h("h1", { text: title }),
+          h("p", {
+            class: "muted",
+            text: "Google sign-in is switched off on this demo deployment so anyone can try the app without an account. Everything else works: report items, see matches, verify ownership and hand items over.",
+          }),
+          h(
+            "p",
+            { class: "hint" },
+            "The admin endpoints are documented in the ",
+            h("a", { href: "/api/docs" }, "API reference"),
+            ".",
+          ),
+          testCodesNote(),
+        ),
+      ),
+    );
     focusHeading();
     return;
   }
   const slot = h("div", { class: "gate-button" });
-  view.replaceChildren(h("div", { class: "narrow page" },
-    h("div", { class: "panel panel-pad gate" },
-      h("h1", { text: title }),
-      h("p", { class: "muted", text: why }),
-      slot,
-      h("p", { class: "hint", text: "We only use your name and email. Other students never see them." }),
-      testCodesNote())));
+  view.replaceChildren(
+    h(
+      "div",
+      { class: "narrow page" },
+      h(
+        "div",
+        { class: "panel panel-pad gate" },
+        h("h1", { text: title }),
+        h("p", { class: "muted", text: why }),
+        slot,
+        h("p", { class: "hint", text: "We only use your name and email. Other students never see them." }),
+        testCodesNote(),
+      ),
+    ),
+  );
   signInButton(slot);
   focusHeading();
 }

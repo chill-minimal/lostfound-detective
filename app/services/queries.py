@@ -36,6 +36,7 @@ class BoardFilter:
     q: str = ""
 
     def accepts(self, report: Report) -> bool:
+        """True when the report is open and passes every filter."""
         attrs = report.attributes
         return (
             report.status is ReportStatus.OPEN
@@ -84,6 +85,7 @@ class AdminFilter:
     q: str = ""
 
     def accepts(self, report: Report) -> bool:
+        """True when the report passes every filter."""
         return (
             (self.kind is None or report.kind is self.kind)
             and (self.status is None or report.status is self.status)

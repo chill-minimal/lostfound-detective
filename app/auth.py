@@ -21,6 +21,8 @@ MAX_CACHE = 2_000
 
 @dataclass(frozen=True, slots=True)
 class User:
+    """A Google account, as proven by a verified ID token."""
+
     sub: str
     email: str
     name: str
@@ -28,10 +30,15 @@ class User:
 
 
 class TokenVerifier(Protocol):
-    def verify(self, token: str) -> User | None: ...
+    """Anything that turns a bearer token into a user (Google in production, a fake in tests)."""
+
+    def verify(self, token: str) -> User | None:
+        """The user the token belongs to, or None when it is invalid or expired."""
 
 
 class GoogleTokenVerifier:
+    """Verifies Google ID tokens and caches each valid one until it expires."""
+
     def __init__(self, client_id: str) -> None:
         from google.auth.transport import requests as google_requests  # lazy: tests use a fake
 
@@ -41,6 +48,7 @@ class GoogleTokenVerifier:
         self._lock = threading.Lock()
 
     def verify(self, token: str) -> User | None:
+        """The verified Google user for a token, or None."""
         from google.auth.exceptions import GoogleAuthError
         from google.oauth2 import id_token
 

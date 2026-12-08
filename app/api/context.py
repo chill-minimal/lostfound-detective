@@ -48,6 +48,7 @@ class TTLCache:
         return value
 
     def clear(self) -> None:
+        """Drop every cached value (called after each write)."""
         with self._lock:
             self._items.clear()
 
@@ -64,10 +65,12 @@ class AppContext:
 
     @property
     def sign_in_enabled(self) -> bool:
+        """True when Google Sign-In is configured."""
         return self.verifier is not None
 
     @property
     def sign_in_required(self) -> bool:
+        """True when filing a report requires a signed-in account."""
         return self.sign_in_enabled and self.settings.require_sign_in
 
     def scope_of(self, user: User | None) -> str:
@@ -77,6 +80,7 @@ class AppContext:
 
 
 def get_context(request: Request) -> AppContext:
+    """The application's shared context, injected into handlers."""
     return cast("AppContext", request.app.state.context)
 
 
@@ -129,6 +133,7 @@ class AdminScope:
 
     @property
     def own_college(self) -> str:
+        """The admin's own college, or an empty string for a super admin without one."""
         return self.member.college_id if self.member else ""
 
 

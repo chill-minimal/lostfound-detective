@@ -1,4 +1,4 @@
-"""Request and response shapes for the HTTP API."""
+"""Shapes for filing reports and the claim -> verify -> handover workflow."""
 
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ from app.models import (
 
 
 class MatchView(BaseModel):
+    """A candidate match as returned to a report's owner."""
+
     id: str
     score: float
     breakdown: ScoreBreakdown
@@ -35,6 +37,7 @@ class MatchView(BaseModel):
 
     @classmethod
     def of(cls, match: Match, counterpart: Report) -> MatchView:
+        """Build the view of a match from the other side's report."""
         return cls(
             id=match.id,
             score=match.score,
@@ -63,6 +66,8 @@ class ReportForm(BaseModel):
 
 
 class ReportCreated(BaseModel):
+    """Response to filing a report. The tracking code is shown only once."""
+
     report: ReportPublic
     tracking_code: str = Field(description="Shown once. Needed to view or claim matches.")
     matches: list[MatchView]
@@ -70,6 +75,8 @@ class ReportCreated(BaseModel):
 
 
 class OwnerReport(BaseModel):
+    """A report with its matches, notifications and agent trace, for its owner."""
+
     report: ReportPublic
     contact_name: str
     matches: list[MatchView]
@@ -78,20 +85,27 @@ class OwnerReport(BaseModel):
 
 
 class ClaimStarted(BaseModel):
+    """Ownership questions for a claim."""
+
     match_id: str
     questions: list[str]
 
 
 class AnswersIn(BaseModel):
+    """A claimant's answers to the ownership questions."""
+
     model_config = ConfigDict(extra="forbid")
 
     answers: list[str] = Field(min_length=1, max_length=3)
 
     def cleaned(self) -> list[str]:
+        """Answers trimmed and capped at 300 characters each."""
         return [a.strip()[:300] for a in self.answers]
 
 
 class VerificationOut(BaseModel):
+    """Result of grading a claim."""
+
     passed: bool
     confidence: float
     feedback: str
@@ -102,88 +116,8 @@ class VerificationOut(BaseModel):
 
 
 class HandoverIn(BaseModel):
+    """The pickup code the finder enters to confirm the handover."""
+
     model_config = ConfigDict(extra="forbid")
 
     pickup_code: str = Field(min_length=6, max_length=6, pattern=r"^[A-Za-z0-9]{6}$")
-
-
-class ZoneActivity(BaseModel):
-    name: str
-    x: float
-    y: float
-    lost: int
-    found: int
-
-
-class Insights(BaseModel):
-    zones: list[ZoneActivity]
-    categories: dict[str, int]
-    hotspot: str | None
-
-
-class Meta(BaseModel):
-    zones: list[str]
-    categories: list[str]
-    ai_enabled: bool
-    google_client_id: str = ""
-    sign_in_required: bool = False
-
-
-class CollegeView(BaseModel):
-    id: str
-    name: str
-    code: str
-
-
-class Me(BaseModel):
-    email: str
-    name: str
-    picture: str
-    college: CollegeView | None
-    role: str | None
-    super_admin: bool
-
-
-class JoinIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    code: str = Field(min_length=4, max_length=40)
-
-
-class CollegeIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = Field(min_length=2, max_length=80)
-    code: str = Field(min_length=4, max_length=20, pattern=r"^[A-Za-z0-9-]+$")
-
-
-class CollegeCreated(BaseModel):
-    college: CollegeView
-    admin_code: str = Field(description="Shown once. Share it with the college's admins.")
-
-
-class AdminReport(BaseModel):
-    report: ReportPublic
-    college: str
-    reported_by: str
-    email: str
-    matches: int
-
-
-class MyReport(BaseModel):
-    report: ReportPublic
-    matches: int
-    verified: bool
-    returned: bool
-
-
-class Stats(BaseModel):
-    lost: int
-    found: int
-    matches: int
-    returned: int
-
-
-class Health(BaseModel):
-    status: str
-    time: datetime

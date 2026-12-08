@@ -15,9 +15,11 @@ router = APIRouter(include_in_schema=False)
 
 @router.get("/")
 def index() -> FileResponse:
+    """The single-page web app."""
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/privacy")
 def privacy() -> FileResponse:
+    """The privacy policy page."""
     return FileResponse(STATIC_DIR / "privacy.html", headers={"Cache-Control": "public, max-age=3600"})

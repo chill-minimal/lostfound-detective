@@ -18,7 +18,7 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | HTTP routers | [`app/api/`](app/api): `public.py`, `reports.py`, `account.py`, `admin.py`, with dependencies in `context.py` |
 | Tests (168 Python + 14 JavaScript, 96.45% branch coverage) | [`tests/`](tests) · `python -m pytest` (fails below 95% coverage) · `npm test` |
 | Live smoke test | [`scripts/smoke.py`](scripts/smoke.py): `python scripts/smoke.py <url>` (6/6 passing on the live app) |
-| Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · contributor rules: [`AGENTS.md`](AGENTS.md) |
 | Quality gates | `ruff` (strict rule set incl. bandit, complexity ≤ 10), `mypy --strict`, ESLint, `pip-audit`, all in [CI](.github/workflows/ci.yml) |
 | Web client | ES modules in [`static/js/`](static/js) (no framework), WebGL campus source [`frontend/campus3d.js`](frontend/campus3d.js) |
 
@@ -40,7 +40,7 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | Criterion | Evidence |
 |---|---|
 | **Problem alignment** | Matches lost and found reports by image, description, time and location (`app/agents/intake.py`, `matcher.py`, `detective.py`). Verifies ownership with questions (`verifier.py`), notifies both sides (`notifier.py`), and runs the whole flow as an agent pipeline (`coordinator.py`, `claims.py`). |
-| **Code quality** | Every source file is at most 200 lines, enforced by a test (`tests/test_web_client.py`). The pipeline is in `app/agents/coordinator.py`, the claim flow in `claims.py`, shared types in `workflow.py`; storage backends in `app/services/memory_store.py` and `firestore_store.py` behind one `Repository` protocol; routers in `app/api/`. Strict ruff (bandit, complexity ≤ 10), `mypy --strict` with 0 errors, ESLint, all run in CI. |
+| **Code quality** | Every Python module is at most 200 lines and every client module at most 400, enforced by a test (`tests/test_web_client.py`). Docstrings on every public module, class and function (ruff `D`, Google convention); implementations are marked `@override` and type-checked against their protocols. The pipeline is in `app/agents/coordinator.py`, the claim flow in `claims.py`, shared types in `workflow.py`; storage backends in `app/services/memory_store.py` and `firestore_store.py` behind one `Repository` protocol; routers in `app/api/`. Strict ruff (bandit, complexity ≤ 10), `mypy --strict` with 0 errors, ESLint and Prettier for the client, all run in CI. |
 | **Security** | Cross-site write (CSRF) protection, request IDs and leak-free error responses (`app/guards.py`). Prompt-injection wrapper for all user text sent to Gemini (`untrusted()` in `app/text.py`). Unknown JSON fields are rejected (`extra="forbid"` in `app/schemas.py`). Strict CSP, HSTS preload, a spoof-resistant rate limit, a request size cap (`app/security.py`). Hashed tracking codes, constant-time comparisons, attempt lockout (`app/agents/workflow.py`, `claims.py`). Magic-byte upload checks, `pip-audit` with 0 known vulnerabilities. See [SECURITY.md](SECURITY.md). |
 | **Testing** | 168 pytest tests with 96.45% branch coverage (the run fails below 95%), plus 14 `node --test` unit tests for the client helpers (`tests/js/`) and a live smoke test (`scripts/smoke.py`). One repository contract runs against memory and Firestore. Web client tests cover accessibility, WCAG contrast, safe DOM and asset wiring (`tests/`). |
 | **Accessibility** | Skip link, uniquely labelled landmarks, labelled fields, `aria-live` status, `role="alert"` errors, native dialogs, visible focus, `prefers-reduced-motion`, AA contrast checked by tests (`tests/test_web_client.py`). |
@@ -58,7 +58,9 @@ Students lose ID cards, chargers, wallets and bottles every day, and lost and fo
 | `npm run lint` (ESLint) | 0 problems |
 | `pip-audit -r requirements.txt` | 0 known vulnerabilities |
 | `python scripts/smoke.py <live url>` | 6/6 checks passed |
-| Largest source file | ≤ 200 lines (enforced by a test) |
+| Largest module | Python ≤ 200 lines, client ≤ 400 lines (enforced by a test) |
+| `npm run format:check` (Prettier) | All files formatted |
+| Public API docstrings (ruff `D`) | 0 missing |
 
 **Try the main flow:** Report an item → *I lost something* → "black HP laptop charger with a braided cable" at *Library* → submit → open the match → *This is mine* → answer "yellow smiley sticker" and "red velcro tie" → you get a pickup code.
 
@@ -176,7 +178,8 @@ app/
   main.py        app factory: wires agents, storage, middleware and routers
   security.py    CSP + security headers, rate limiter, request size cap
   guards.py      cross-site write protection, request IDs, leak-free errors
-  schemas.py · models.py · campus.py · colleges.py · auth.py · text.py
+  schemas/       request and response shapes: reports, campus, accounts
+  models.py · campus.py · colleges.py · auth.py · text.py
 static/          index.html · styles.css · campus3d.js (built from frontend/)
 static/js/       ES modules: core, format, router, explore, report, report-fields, case, case-match,
                  my-cases, cases-store, admin, auth, about, main

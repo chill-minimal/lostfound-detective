@@ -10,23 +10,30 @@ from pydantic import BaseModel, Field
 
 
 def utc_now() -> datetime:
+    """The current time in UTC."""
     return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
+    """A short random ID with a readable prefix, e.g. rep_x8Kp2."""
     return f"{prefix}_{secrets.token_urlsafe(9)}"
 
 
 class ReportKind(StrEnum):
+    """Whether a report is about a lost item or a found one."""
+
     LOST = "lost"
     FOUND = "found"
 
     @property
     def opposite(self) -> ReportKind:
+        """The kind a report is matched against."""
         return ReportKind.FOUND if self is ReportKind.LOST else ReportKind.LOST
 
 
 class Category(StrEnum):
+    """Item categories the Intake agent can assign."""
+
     ELECTRONICS = "electronics"
     ID_CARD = "id_card"
     WALLET = "wallet"
@@ -40,12 +47,16 @@ class Category(StrEnum):
 
 
 class ReportStatus(StrEnum):
+    """Where a report is in its life: open, matched to a verified owner, or resolved."""
+
     OPEN = "open"
     MATCHED = "matched"
     RESOLVED = "resolved"
 
 
 class MatchStatus(StrEnum):
+    """Where a candidate match is in the claim workflow."""
+
     PROPOSED = "proposed"
     VERIFYING = "verifying"
     VERIFIED = "verified"
@@ -113,6 +124,7 @@ class ReportPublic(BaseModel):
 
     @classmethod
     def of(cls, report: Report) -> ReportPublic:
+        """The public view of a report, without private details or owner data."""
         return cls(
             id=report.id,
             kind=report.kind,
@@ -128,6 +140,8 @@ class ReportPublic(BaseModel):
 
 
 class ScoreBreakdown(BaseModel):
+    """Each matching signal scored from 0 to 1."""
+
     category: float
     attributes: float
     text: float
@@ -137,6 +151,8 @@ class ScoreBreakdown(BaseModel):
 
 
 class Verdict(StrEnum):
+    """The Detective's verdict on a candidate pair."""
+
     SAME = "same"
     POSSIBLY_SAME = "possibly_same"
     DIFFERENT = "different"
@@ -169,6 +185,8 @@ class Match(BaseModel):
 
 
 class Notification(BaseModel):
+    """An in-app message for the person behind a report."""
+
     id: str = Field(default_factory=lambda: new_id("ntf"))
     report_id: str
     message: str
